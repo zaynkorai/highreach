@@ -20,8 +20,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(__dirname, "migrations");
 
 // ── Env ─────────────────────────────────────────────────────────
-function loadEnv() {
-    const envPath = path.resolve(__dirname, "..", ".env");
+function parseEnvFile(envPath) {
     if (!fs.existsSync(envPath)) return;
     const lines = fs.readFileSync(envPath, "utf-8").split("\n");
     for (const line of lines) {
@@ -30,9 +29,21 @@ function loadEnv() {
         const eqIdx = trimmed.indexOf("=");
         if (eqIdx === -1) continue;
         const key = trimmed.slice(0, eqIdx).trim();
-        const val = trimmed.slice(eqIdx + 1).trim();
+        let val = trimmed.slice(eqIdx + 1).trim();
+        if (
+            (val.startsWith('"') && val.endsWith('"')) ||
+            (val.startsWith("'") && val.endsWith("'"))
+        ) {
+            val = val.slice(1, -1);
+        }
         if (!process.env[key]) process.env[key] = val;
     }
+}
+
+function loadEnv() {
+    // Match Next.js precedence: .env.local overrides .env (process.env wins over both)
+    parseEnvFile(path.resolve(__dirname, "..", ".env.local"));
+    parseEnvFile(path.resolve(__dirname, "..", ".env"));
 }
 loadEnv();
 
