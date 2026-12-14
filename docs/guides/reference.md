@@ -7,13 +7,13 @@ Primary Next.js 16 application for HighReach — an open-source, AI-native GoHig
 ## Architecture & Stack
 
 - **Framework**: Next.js 16.1 (React 19, App Router, Server Components, Server Actions)
-- **Database**: PostgreSQL 16 + `pgvector` (HNSW cosine index) via Drizzle ORM (`src/lib/db/schema.ts`, 32 tables)
+- **Database**: PostgreSQL 16 + `pgvector` (HNSW cosine index) via Drizzle ORM (`src/lib/db/schema.ts`, 34 tables)
 - **AI Engine**: 3-Pillar Context Assembler, Hybrid RRF Semantic Search, OpenRouter (`deepseek/deepseek-v4`) + OpenAI (`text-embedding-3-small`) fallback (`src/lib/ai/`)
-- **Auth & RBAC**: Stateless signed JWT cookies (`jose`), `bcryptjs` hashing, token-version invalidation, sliding-window rate limiting, and 3-tier RBAC (`owner`, `admin`, `member`)
+- **Auth & RBAC**: Better Auth (`better-auth` + Organization plugin) with PostgreSQL sessions and 3-tier RBAC (`owner`, `admin`, `member`)
 - **Background Workflows**: Inngest durable functions (`src/inngest/functions/` & `src/lib/inngest/`)
 - **Client State**: Zustand stores (`src/stores/`) with `zundo` undo/redo support for builders
 - **UI & Styling**: Tailwind CSS v4, Radix / Shadcn UI primitives, Lucide React icons, OKLCH Design System
-- **Testing**: Node.js Test Runner (`node:test`) with `--experimental-strip-types` (12 suites, 126 passing tests)
+- **Testing**: Node.js Test Runner (`node:test`) with `--experimental-strip-types` (13 suites, 120 passing tests)
 
 ---
 
@@ -32,7 +32,7 @@ pnpm exec next dev --webpack
 pnpm build
 pnpm start
 
-# Unit tests (126 tests)
+# Unit tests (120 tests)
 pnpm test
 
 # Static analysis
@@ -178,7 +178,7 @@ pnpm test
 
 Runs 12 suites in `src/__tests__/` (**126 tests total**):
 - `action-handler.test.ts` — Server Action response envelope
-- `auth.test.ts` — Password hashing, JWT `tokenVersion`, rate limiting, RBAC
+- `auth.test.ts` — RBAC role permission matrix (`owner`, `admin`, `member`)
 - `calendar.test.ts` — Slot generation, buffers, date overrides, external conflicts
 - `contact.csv.test.ts` — CSV parsing & row validation
 - `contact.validation.test.ts` — Contact Zod schemas

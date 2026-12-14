@@ -12,7 +12,7 @@ Turn missed calls, inbound texts, and web leads into booked jobs in seconds usin
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.1-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
 [![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-pgvector%20HNSW-336791?style=flat-square&logo=postgresql&logoColor=white)](https://github.com/pgvector/pgvector)
 [![Inngest](https://img.shields.io/badge/Workflows-Inngest-D94826?style=flat-square)](https://www.inngest.com/)
-[![Tests](https://img.shields.io/badge/Tests-126%20passing-16A34A?style=flat-square)](./docs/guides/testing.md)
+[![Tests](https://img.shields.io/badge/Tests-120%20passing-16A34A?style=flat-square)](./docs/guides/testing.md)
 
 [Quick Start](#quick-start-60-seconds) · [How It Works](#what-happens-when-a-lead-calls) · [Screenshots](#inside-highreach) · [Architecture](#architecture) · [Docs](./docs/README.md) · [Contributing](#contributing)
 
@@ -101,7 +101,7 @@ Instead of voicemail or a generic auto-reply, every inbound event runs through a
 - **Lead Capture Forms** (`/dashboard/forms`, `/f/[id]`) — Drag-and-drop builder (`@dnd-kit`), conditional logic, theme controls, embed snippets, and instant CRM ingestion.
 - **Visual Automations** (`/dashboard/automations`) — Node-based flow canvas (`@xyflow/react`) compiled into versioned snapshots executed durably by Inngest (`Action`, `Wait`, `If/Else`).
 - **Reputation Management** (`/dashboard/reputation`) — Google & Facebook review monitoring, sentiment tracking, and response drafting.
-- **Multi-Tenant Auth & RBAC** (`/dashboard/settings/*`) — Custom `jose` JWT sessions with `tokenVersion` revocation, `bcryptjs`, sliding-window rate limits, 3-step onboarding, and 3-tier RBAC (`owner`, `admin`, `member`) across 29 permissions.
+- **Multi-Tenant Auth & RBAC** (`/dashboard/settings/*`) — Better Auth (`better-auth`) with Organization plugin, PostgreSQL-backed sessions, 3-step onboarding, and 3-tier RBAC (`owner`, `admin`, `member`) across 29 permissions.
 
 ---
 
@@ -175,7 +175,8 @@ Minimum required in `.env.local`:
 
 ```env
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/highreach"
-AUTH_SECRET="replace-with-at-least-32-character-random-secret"
+BETTER_AUTH_SECRET="replace-with-at-least-32-character-random-secret"
+BETTER_AUTH_URL="http://localhost:3000"
 ADMIN_SECRET="replace-with-admin-impersonation-secret"
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
 ```
@@ -183,19 +184,22 @@ NEXT_PUBLIC_APP_URL="http://localhost:3000"
 Optional integrations (AI, SMS, Email, Workflows, Calendar OAuth):
 
 ```env
+TOKEN_ENCRYPTION_KEY=""
 OPENROUTER_API_KEY=""
 OPENROUTER_MODEL="deepseek/deepseek-v4"
 OPENAI_API_KEY=""
 TELNYX_API_KEY=""
 TELNYX_PUBLIC_KEY=""
-TELNYX_PHONE_NUMBER=""
+TELNYX_MESSAGING_PROFILE_ID=""
 RESEND_API_KEY=""
+RESEND_FROM_EMAIL="HighReach <noreply@yourdomain.com>"
+RESEND_WEBHOOK_SECRET=""
 INNGEST_EVENT_KEY=""
 INNGEST_SIGNING_KEY=""
 GOOGLE_CLIENT_ID=""
 GOOGLE_CLIENT_SECRET=""
-MICROSOFT_CLIENT_ID=""
-MICROSOFT_CLIENT_SECRET=""
+OUTLOOK_CLIENT_ID=""
+OUTLOOK_CLIENT_SECRET=""
 ```
 
 For local Inngest workflow execution, run `npx inngest-cli@latest dev -u http://localhost:3000/api/inngest`. See [docs/guides/getting-started.md](./docs/guides/getting-started.md) for full setup and troubleshooting.
@@ -208,14 +212,14 @@ For local Inngest workflow execution, run `npx inngest-cli@latest dev -u http://
 | Layer | Technology |
 | :--- | :--- |
 | **Framework** | Next.js 16.1 (App Router, React 19, Server Actions) |
-| **Database & ORM** | PostgreSQL 16 + `pgvector` (HNSW) + Drizzle ORM (32 tables) |
+| **Database & ORM** | PostgreSQL 16 + `pgvector` (HNSW) + Drizzle ORM (34 tables) |
 | **AI & Retrieval** | OpenRouter (`deepseek/deepseek-v4`), OpenAI (`text-embedding-3-small`), Hybrid RRF |
 | **Durable Runtime** | Inngest (multi-step workflows & event fan-out) |
 | **Communications** | Telnyx (SMS & voice webhooks), Resend (email) |
 | **Calendar Sync** | Google Calendar API (`googleapis`), Microsoft Graph (`@azure/msal-node`) |
 | **UI & State** | Tailwind CSS v4, Shadcn UI / Radix, Zustand, OKLCH Design System |
-| **Auth & Validation** | `jose` JWT, `bcryptjs`, Zod v4, 29-permission RBAC |
-| **Tests** | `node:test` + native TypeScript stripping (12 suites, 126 tests) |
+| **Auth & Validation** | Better Auth (`better-auth` + Organization plugin), Zod v4, 29-permission RBAC |
+| **Tests** | `node:test` + native TypeScript stripping (13 suites, 120 tests) |
 
 ```text
 highreach/
@@ -226,7 +230,6 @@ highreach/
 │   ├── specs/             # Feature specifications
 │   ├── archive/           # Historical engineering records & milestones
 │   └── assets/            # Documentation screenshots
-├── drizzle/               # Drizzle SQL migrations
 ├── public/                # Static brand & PWA assets
 ├── scripts/               # Build/install utility scripts
 ├── db/                    # Incremental SQL migrations & migrate.mjs
@@ -237,7 +240,7 @@ highreach/
 │   ├── lib/               # ai/, auth/, db/, inngest/, integrations/, rbac/, services/
 │   ├── stores/            # Zustand client stores
 │   ├── types/             # Shared TypeScript types
-│   └── __tests__/         # 12 unit test suites (126 passing tests)
+│   └── __tests__/         # 13 unit test suites (120 passing tests)
 ├── docker-compose.yml     # Local PostgreSQL 16 + pgvector service
 ├── CONTRIBUTING.md
 ├── SECURITY.md
@@ -268,7 +271,7 @@ highreach/
 | [docs/guides/getting-started.md](./docs/guides/getting-started.md) | Full local setup, `pgvector` configuration, Inngest dev runner, and troubleshooting |
 | [docs/architecture/ai-native-architecture.md](./docs/architecture/ai-native-architecture.md) | Deep dive into Data Sources, 3-Pillar Context Assembly, Hybrid RRF, and Agent Guardrails |
 | [docs/guides/reference.md](./docs/guides/reference.md) | Scripts, API routes, RBAC permission matrix, and OKLCH design tokens |
-| [docs/guides/testing.md](./docs/guides/testing.md) | Unit test inventory (126 tests) and multi-tenant verification checklists |
+| [docs/guides/testing.md](./docs/guides/testing.md) | Unit test inventory (120 tests) and multi-tenant verification checklists |
 | [docs/README.md](./docs/README.md) | Complete index of specs and historical engineering records |
 
 ---
@@ -278,7 +281,7 @@ highreach/
 Contributions are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full guide. Before opening a pull request, run the verification suite from the repository root:
 
 ```bash
-pnpm test                # 126 unit tests (node:test)
+pnpm test                # 120 unit tests (node:test)
 pnpm exec tsc --noEmit   # Strict TypeScript check
 pnpm lint                # ESLint
 pnpm build               # Production build

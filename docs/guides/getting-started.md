@@ -48,7 +48,8 @@ cp .env.example .env.local
 | Variable | Description | Example |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | PostgreSQL connection URI | `postgresql://postgres:postgres@localhost:5432/highreach` |
-| `AUTH_SECRET` | Secret key (32+ chars) for signing `jose` JWT session cookies | `openssl rand -base64 32` |
+| `BETTER_AUTH_SECRET` | Secret key (32+ chars) for signing Better Auth sessions & OAuth state | `openssl rand -base64 32` |
+| `BETTER_AUTH_URL` | Better Auth base URL | `http://localhost:3000` |
 | `ADMIN_SECRET` | Secret for `/api/admin/impersonate` | `openssl rand -hex 16` |
 | `NEXT_PUBLIC_APP_URL` | Base URL for links, OAuth callbacks, and OpenRouter referer | `http://localhost:3000` |
 
@@ -66,17 +67,18 @@ HighReach works offline/locally without AI API keys by falling back to determini
 
 | Variable | Service |
 | :--- | :--- |
-| `TELNYX_API_KEY`, `TELNYX_PUBLIC_KEY`, `TELNYX_PHONE_NUMBER` | Inbound/outbound SMS & missed-call webhooks |
-| `RESEND_API_KEY` | Transactional & workflow emails |
+| `TELNYX_API_KEY`, `TELNYX_PUBLIC_KEY`, `TELNYX_MESSAGING_PROFILE_ID` | Inbound/outbound SMS & missed-call webhooks |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_WEBHOOK_SECRET` | Transactional & workflow emails + delivery webhooks |
 | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Durable workflow & Super Agent execution |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Calendar & Google Reviews OAuth |
-| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Microsoft Outlook Calendar OAuth |
+| `OUTLOOK_CLIENT_ID`, `OUTLOOK_CLIENT_SECRET` | Microsoft Outlook Calendar OAuth |
+| `TOKEN_ENCRYPTION_KEY` | Optional dedicated key for encrypting OAuth tokens at rest (falls back to `BETTER_AUTH_SECRET`) |
 
 ---
 
 ## 4. Push Database Schema
 
-Push the Drizzle schema (`src/lib/db/schema.ts`, 32 tables) to PostgreSQL:
+Push the Drizzle schema (`src/lib/db/schema.ts`, 34 tables) to PostgreSQL:
 
 ```bash
 pnpm exec drizzle-kit push

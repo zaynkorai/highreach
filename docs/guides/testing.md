@@ -12,12 +12,12 @@ HighReach uses Node.js's built-in test runner (`node:test`) with native TypeScri
 pnpm test
 ```
 
-### Current Test Inventory (12 Suites, 126 Tests)
+### Current Test Inventory (13 Suites, 120 Tests)
 
 | Test File | Scope |
 | :--- | :--- |
 | `src/__tests__/action-handler.test.ts` | Standardized Server Action response envelopes & error capture |
-| `src/__tests__/auth.test.ts` | `bcryptjs` hashing, `jose` JWT signing/verification, `tokenVersion` invalidation, sliding-window rate limiter, RBAC matrix |
+| `src/__tests__/auth.test.ts` | RBAC role permission matrix (`owner`, `admin`, `member`) |
 | `src/__tests__/calendar.test.ts` | Recurring slot generation, buffers, full-day/custom date overrides, internal & external conflict detection |
 | `src/__tests__/contact.csv.test.ts` | CSV contact parsing, normalization, and row-level validation |
 | `src/__tests__/contact.validation.test.ts` | Zod v4 contact schemas |
@@ -26,6 +26,7 @@ pnpm test
 | `src/__tests__/inbox.test.ts` | Omnichannel conversation & message helpers |
 | `src/__tests__/knowledge.test.ts` | Hierarchical chunking, 1536-dim embeddings, cosine similarity, Hybrid Reciprocal Rank Fusion (RRF), Zod validation |
 | `src/__tests__/pipeline.test.ts` | Opportunity/pipeline/stage schemas, drag-and-drop re-indexing, stage value totals |
+| `src/__tests__/security.test.ts` | AES-256-GCM OAuth token encryption, HMAC OAuth state CSRF verification, constant-time secret comparison |
 | `src/__tests__/super-agents.test.ts` | Autonomy policy defaults (`draft_only`), confidence thresholding, JSON extraction, OpenRouter (`deepseek/deepseek-v4`) & custom model routing |
 | `src/__tests__/workflow-engine.test.ts` | Dot-notation property lookup, template interpolation, condition operators, Inngest wait-time parsing, graph branching |
 
@@ -49,7 +50,7 @@ pnpm build               # Production bundle (next build --webpack)
 - Unauthenticated requests to `/dashboard/*` and `/onboarding` redirect to `/login`.
 - Authenticated users with `onboardingCompleted = false` are redirected from `/dashboard` to `/onboarding`.
 - Every Server Action and database query scopes records by `session.tenantId`.
-- Changing a user's password or revoking sessions increments `users.tokenVersion`, invalidating existing JWT cookies.
+- Sessions are backed by Better Auth (`sessions` table) and scoped to the active organization (`activeOrganizationId`).
 - RBAC guards enforce `owner`, `admin`, and `member` permissions (`src/lib/rbac/permissions.ts`).
 
 ### AI-Native Grounding & Guardrails
