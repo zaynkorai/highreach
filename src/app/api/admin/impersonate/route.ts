@@ -1,13 +1,14 @@
 import { db, sessions, users } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { logAuditEvent, AUDIT_ACTIONS } from "@/lib/audit";
+import { timingSafeEqualStrings } from "@/lib/crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function POST(request: NextRequest) {
     const authHeader = request.headers.get("authorization");
     const serviceKey = process.env.ADMIN_SECRET;
 
-    if (!serviceKey || !authHeader || authHeader !== `Bearer ${serviceKey}`) {
+    if (!serviceKey || !authHeader || !timingSafeEqualStrings(authHeader, `Bearer ${serviceKey}`)) {
         return NextResponse.json(
             { error: "Unauthorized — valid admin secret required" },
             { status: 401 }

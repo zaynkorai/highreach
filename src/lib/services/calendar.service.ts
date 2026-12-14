@@ -13,6 +13,7 @@ import { eq, desc, asc, and, gte, lte, sql, inArray } from "drizzle-orm";
 import { inngest } from "@/lib/inngest/client";
 import * as google from "@/lib/integrations/calendar/google";
 import * as outlook from "@/lib/integrations/calendar/outlook";
+import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import type { AppointmentStatus } from "@/types/calendar";
 
 export interface CalendarSettingsPayload {
@@ -729,24 +730,24 @@ export class CalendarService {
 
             if (account.provider === "google") {
                 events = await google.getCalendarEvents(
-                    account.accessToken,
-                    account.refreshToken,
+                    decryptSecret(account.accessToken),
+                    account.refreshToken ? decryptSecret(account.refreshToken) : null,
                     extCalId,
                     timeMin,
                     timeMax
                 );
             } else if (account.provider === "outlook") {
                 // Check token expiry
-                let token = account.accessToken;
+                let token = decryptSecret(account.accessToken);
                 if (account.expiresAt && account.expiresAt <= new Date() && account.refreshToken) {
                     try {
-                        const refreshed = await outlook.refreshOutlookToken(account.refreshToken);
+                        const refreshed = await outlook.refreshOutlookToken(decryptSecret(account.refreshToken));
                         token = refreshed.accessToken;
                         await db
                             .update(externalAccounts)
                             .set({
-                                accessToken: refreshed.accessToken,
-                                refreshToken: refreshed.refreshToken,
+                                accessToken: encryptSecret(refreshed.accessToken),
+                                refreshToken: refreshed.refreshToken ? encryptSecret(refreshed.refreshToken) : null,
                                 expiresAt: refreshed.expiresAt,
                                 updatedAt: new Date(),
                             })

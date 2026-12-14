@@ -4,6 +4,7 @@ import { db, externalAccounts } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { google } from "googleapis";
 import { verifyOAuthState } from "@/lib/integrations/oauth-state";
+import { encryptSecret } from "@/lib/crypto";
 
 export async function GET(req: NextRequest) {
     const searchParams = req.nextUrl.searchParams;
@@ -43,12 +44,15 @@ export async function GET(req: NextRequest) {
             )
             .limit(1);
 
+        const encryptedAccess = encryptSecret(tokens.access_token || "");
+        const encryptedRefresh = tokens.refresh_token ? encryptSecret(tokens.refresh_token) : null;
+
         if (existing) {
             await db
                 .update(externalAccounts)
                 .set({
-                    accessToken: tokens.access_token || "",
-                    refreshToken: tokens.refresh_token || null,
+                    accessToken: encryptedAccess,
+                    refreshToken: encryptedRefresh,
                     expiresAt: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
                     scopes: tokens.scope ? tokens.scope.split(" ") : [],
                     updatedAt: new Date(),
@@ -59,8 +63,8 @@ export async function GET(req: NextRequest) {
                 tenantId,
                 provider: "google",
                 providerAccountId,
-                accessToken: tokens.access_token || "",
-                refreshToken: tokens.refresh_token || null,
+                accessToken: encryptedAccess,
+                refreshToken: encryptedRefresh,
                 expiresAt: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
                 scopes: tokens.scope ? tokens.scope.split(" ") : [],
             });

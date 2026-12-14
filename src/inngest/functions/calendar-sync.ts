@@ -3,6 +3,7 @@ import { db, appointments, calendars, contacts, externalAccounts, tenants } from
 import { eq } from "drizzle-orm";
 import * as google from "@/lib/integrations/calendar/google";
 import * as outlook from "@/lib/integrations/calendar/outlook";
+import { decryptSecret } from "@/lib/crypto";
 import { resend, isResendConfigured, getResendFromEmail } from "@/lib/resend";
 import { format } from "date-fns";
 
@@ -86,8 +87,8 @@ export const pushToExternalCalendar = inngest.createFunction(
             if (externalAccount.provider === "google") {
                 await step.run("push-to-google", async () => {
                     const result = await google.createCalendarEvent(
-                        externalAccount.accessToken,
-                        externalAccount.refreshToken || undefined,
+                        decryptSecret(externalAccount.accessToken),
+                        externalAccount.refreshToken ? decryptSecret(externalAccount.refreshToken) : undefined,
                         calendar.external_calendar_id || "primary",
                         {
                             summary: eventPayload.summary,
@@ -109,7 +110,7 @@ export const pushToExternalCalendar = inngest.createFunction(
             } else if (externalAccount.provider === "outlook") {
                 await step.run("push-to-outlook", async () => {
                     const result = await outlook.createCalendarEvent(
-                        externalAccount.accessToken,
+                        decryptSecret(externalAccount.accessToken),
                         {
                             subject: eventPayload.summary,
                             body: { contentType: "text", content: eventPayload.description },

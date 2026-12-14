@@ -2,6 +2,7 @@ import { inngest } from "@/lib/inngest/client";
 import { db, reviews, externalAccounts } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import * as googleReviews from "@/lib/integrations/reputation/google-reviews";
+import { decryptSecret } from "@/lib/crypto";
 
 export const syncAllGoogleReviews = inngest.createFunction(
     { id: "sync-all-google-reviews" },
@@ -21,8 +22,8 @@ export const syncAllGoogleReviews = inngest.createFunction(
                 const locationId = "primary";
 
                 const fetchedReviews = await googleReviews.listReviews(
-                    account.accessToken,
-                    account.refreshToken || undefined,
+                    decryptSecret(account.accessToken),
+                    account.refreshToken ? decryptSecret(account.refreshToken) : undefined,
                     locationId
                 );
 

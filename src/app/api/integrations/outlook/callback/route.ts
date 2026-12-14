@@ -3,6 +3,7 @@ import { exchangeCodeForTokens } from "@/lib/integrations/calendar/outlook";
 import { db, externalAccounts } from "@/lib/db";
 import { eq, and } from "drizzle-orm";
 import { verifyOAuthState } from "@/lib/integrations/oauth-state";
+import { encryptSecret } from "@/lib/crypto";
 
 export async function GET(req: NextRequest) {
     const searchParams = req.nextUrl.searchParams;
@@ -36,12 +37,15 @@ export async function GET(req: NextRequest) {
             )
             .limit(1);
 
+        const encryptedAccess = encryptSecret(response.accessToken || "");
+        const encryptedRefresh = response.refreshToken ? encryptSecret(response.refreshToken) : null;
+
         if (existing) {
             await db
                 .update(externalAccounts)
                 .set({
-                    accessToken: response.accessToken || "",
-                    refreshToken: response.refreshToken || null,
+                    accessToken: encryptedAccess,
+                    refreshToken: encryptedRefresh,
                     expiresAt: response.expiresAt,
                     scopes: response.scopes || [],
                     updatedAt: new Date(),
@@ -52,8 +56,8 @@ export async function GET(req: NextRequest) {
                 tenantId,
                 provider: "outlook",
                 providerAccountId,
-                accessToken: response.accessToken || "",
-                refreshToken: response.refreshToken || null,
+                accessToken: encryptedAccess,
+                refreshToken: encryptedRefresh,
                 expiresAt: response.expiresAt,
                 scopes: response.scopes || [],
             });

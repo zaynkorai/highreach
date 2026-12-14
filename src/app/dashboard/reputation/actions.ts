@@ -6,6 +6,7 @@ import { db, reviews, externalAccounts } from "@/lib/db";
 import { eq, and, desc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import * as googleReviews from "@/lib/integrations/reputation/google-reviews";
+import { decryptSecret } from "@/lib/crypto";
 
 export async function getGoogleBusinessLocations() {
     const session = await getSessionWithRole();
@@ -25,13 +26,15 @@ export async function getGoogleBusinessLocations() {
     if (!account) return { success: false, error: "Google not connected" };
 
     try {
-        const businessAccounts = await googleReviews.listBusinessAccounts(account.accessToken, account.refreshToken || undefined);
+        const accessToken = decryptSecret(account.accessToken);
+        const refreshToken = account.refreshToken ? decryptSecret(account.refreshToken) : undefined;
+        const businessAccounts = await googleReviews.listBusinessAccounts(accessToken, refreshToken);
         if (!businessAccounts || businessAccounts.length === 0) return { success: true, locations: [] };
 
         const firstAccount = businessAccounts[0];
         if (!firstAccount.name) return { success: true, locations: [] };
 
-        const locations = await googleReviews.listLocations(account.accessToken, account.refreshToken || undefined, firstAccount.name);
+        const locations = await googleReviews.listLocations(accessToken, refreshToken, firstAccount.name);
         return { success: true, locations };
     } catch (error: any) {
         console.error("Error fetching Google locations:", error);
@@ -93,8 +96,8 @@ export async function syncReviews() {
     try {
         const locationId = "primary";
         const fetchedReviews = await googleReviews.listReviews(
-            account.accessToken,
-            account.refreshToken || undefined,
+            decryptSecret(account.accessToken),
+            account.refreshToken ? decryptSecret(account.refreshToken) : undefined,
             locationId
         );
 
