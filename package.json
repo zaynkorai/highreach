@@ -47,7 +47,7 @@
     "date-fns-tz": "^3.2.0",
     "drizzle-orm": "^0.45.2",
     "googleapis": "^170.1.0",
-    "inngest": "^3.49.3",
+    "inngest": "^3.54.2",
     "lodash.debounce": "^4.0.8",
     "lucide-react": "^0.562.0",
     "next": "16.1.4",
