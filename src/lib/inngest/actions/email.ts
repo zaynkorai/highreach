@@ -12,7 +12,7 @@ export async function handleSendEmail(
     tenantId: string
 ) {
     let to = triggerData.contact?.email || triggerData.email;
-    let contactId = triggerData.contact?.id || triggerData.contact_id || triggerData.id;
+    const contactId = triggerData.contact?.id || triggerData.contact_id || triggerData.id;
 
     if (!to && contactId) {
         const [found] = await db

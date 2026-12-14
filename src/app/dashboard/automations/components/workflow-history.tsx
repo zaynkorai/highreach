@@ -37,7 +37,15 @@ export function WorkflowHistory({ workflowId }: WorkflowHistoryProps) {
     };
 
     useEffect(() => {
-        fetchLogs();
+        let cancelled = false;
+        getWorkflowExecutions(workflowId).then((data) => {
+            if (cancelled) return;
+            setExecutions(data);
+            setIsLoading(false);
+        });
+        return () => {
+            cancelled = true;
+        };
     }, [workflowId]);
 
     const getStatusBadge = (status: string) => {
@@ -93,7 +101,7 @@ export function WorkflowHistory({ workflowId }: WorkflowHistoryProps) {
                             <HistoryIcon className="w-8 h-8 opacity-40" />
                         </div>
                         <h3 className="font-semibold text-foreground">No executions found</h3>
-                        <p className="max-w-xs text-sm mt-1">This workflow hasn't run for any contacts yet. Once it triggers, you'll see a line-by-line audit here.</p>
+                        <p className="max-w-xs text-sm mt-1">This workflow hasn&apos;t run for any contacts yet. Once it triggers, you&apos;ll see a line-by-line audit here.</p>
                     </div>
                 ) : (
                     <div className="p-4">

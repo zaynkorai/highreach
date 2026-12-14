@@ -46,7 +46,19 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 // ... (Icon mapping and Helper functions remain same)
 const iconMap: Record<string, any> = { Zap, Clock, MessageSquare, ArrowRight, Plus, Flag, Phone, Mail };
-function getIconComponent(iconName: string) { return iconMap[iconName] || Zap; }
+
+function renderNodeIcon(iconName: string | undefined, fallbackName: string, className: string) {
+    switch (iconName || fallbackName) {
+        case "Clock": return <Clock className={className} />;
+        case "MessageSquare": return <MessageSquare className={className} />;
+        case "ArrowRight": return <ArrowRight className={className} />;
+        case "Plus": return <Plus className={className} />;
+        case "Flag": return <Flag className={className} />;
+        case "Phone": return <Phone className={className} />;
+        case "Mail": return <Mail className={className} />;
+        default: return <Zap className={className} />;
+    }
+}
 
 // ============ CUSTOM NODES (COMPACT) ============
 // (Keeping existing definitions from previous step, assuming they are correct)
@@ -57,13 +69,12 @@ const HandleHitArea = ""; // Simplified for now to ensure connectivity works
 const TriggerNode = memo(({ data, selected }: NodeProps) => {
     const triggerId = (data as any)?.triggerId;
     const trigger = TRIGGERS.find(t => t.id === triggerId);
-    const Icon = trigger ? getIconComponent(trigger.icon) : Zap;
     const label = trigger?.label || (data as any)?.label || "Select Trigger";
     return (
         <div className={cn("relative group transition-all duration-300", selected && "ring-2 ring-brand-500 ring-offset-4 rounded-xl scale-102")}>
             <div className="p-2 bg-gradient-to-br from-brand-600 via-brand-500 to-brand-600 text-white rounded-xl shadow-xl min-w-[150px] border border-white/10 text-center">
                 <div className="flex flex-col items-center gap-1.5">
-                    <div className="p-1.5 bg-white/20 rounded-lg backdrop-blur-sm border border-white/10"><Icon className="w-3.5 h-3.5" /></div>
+                    <div className="p-1.5 bg-white/20 rounded-lg backdrop-blur-sm border border-white/10">{renderNodeIcon(trigger?.icon, "Zap", "w-3.5 h-3.5")}</div>
                     <div>
                         <span className="text-[10px] uppercase tracking-wider font-extrabold opacity-90 block leading-tight">Start</span>
                         <p className="font-bold text-xs leading-tight mt-0.5">{label}</p>
@@ -79,7 +90,6 @@ TriggerNode.displayName = "TriggerNode";
 const ActionNode = memo(({ data, selected }: NodeProps) => {
     const actionId = (data as any)?.actionId;
     const action = ACTIONS.find(a => a.id === actionId);
-    const Icon = action ? getIconComponent(action.icon) : ArrowRight;
     const label = action?.label || (data as any)?.label || "Select Action";
     const template = (data as any)?.template;
     return (
@@ -87,12 +97,12 @@ const ActionNode = memo(({ data, selected }: NodeProps) => {
             <Handle type="target" position={Position.Top} className={HandleStyle} />
             <div className="p-2 bg-white dark:bg-zinc-900 border border-slate-100 dark:border-zinc-800 rounded-xl shadow-lg min-w-[150px] hover:border-blue-400/50 transition-colors">
                 <div className="flex items-center gap-2">
-                    <div className="p-1.5 bg-blue-50 dark:bg-blue-500/10 rounded-lg text-blue-600 dark:text-blue-400 group-hover:scale-110 transition-transform"><Icon className="w-3.5 h-3.5" /></div>
+                    <div className="p-1.5 bg-blue-50 dark:bg-blue-500/10 rounded-lg text-blue-600 dark:text-blue-400 group-hover:scale-110 transition-transform">{renderNodeIcon(action?.icon, "ArrowRight", "w-3.5 h-3.5")}</div>
                     <div className="flex-1 min-w-0">
                         <span className="text-[10px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-zinc-400 block leading-tight">Step</span>
                         <p className="font-bold text-xs text-slate-700 dark:text-zinc-100 leading-tight mt-0.5 truncate">
                             {label}
-                            {template && <span className="font-normal text-slate-400 ml-1 opacity-75">"{String(template)}"</span>}
+                            {template && <span className="font-normal text-slate-400 ml-1 opacity-75">&ldquo;{String(template)}&rdquo;</span>}
                         </p>
                     </div>
                 </div>

@@ -24,13 +24,13 @@ export default function CalendarSettingsDialog({ open, onOpenChange }: CalendarS
     const [timezone, setTimezone] = useState("UTC");
     const [use24h, setUse24h] = useState(false);
     const [buffer, setBuffer] = useState("15");
-    const [isLoading, setIsLoading] = useState(false);
+    const [loaded, setLoaded] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const isLoading = open && !loaded;
 
     useEffect(() => {
         if (!open) return;
         let isMounted = true;
-        setIsLoading(true);
         getCalendarSettings().then((res) => {
             if (!isMounted) return;
             if (res.success && res.data) {
@@ -38,7 +38,7 @@ export default function CalendarSettingsDialog({ open, onOpenChange }: CalendarS
                 setBuffer(String(res.data.buffer !== undefined ? res.data.buffer : "15"));
                 setUse24h(Boolean(res.data.use24h));
             }
-            setIsLoading(false);
+            setLoaded(true);
         });
         return () => {
             isMounted = false;

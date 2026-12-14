@@ -290,7 +290,7 @@ export class InboxService {
             throw new Error("Contact not found or access denied");
         }
 
-        let [existing] = await db
+        const [existing] = await db
             .select()
             .from(conversations)
             .where(

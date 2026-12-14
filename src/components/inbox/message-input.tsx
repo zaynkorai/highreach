@@ -13,17 +13,23 @@ interface MessageInputProps {
     onSendMessage: (content: string, channel: ChannelType, isInternal: boolean, attachments: File[]) => Promise<void>;
 }
 
+const MailIcon = ({ className }: { className?: string }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg>
+);
+
 export function MessageInput({ conversation, onSendMessage }: MessageInputProps) {
     const [newMessage, setNewMessage] = useState("");
     const [isInternalNote, setIsInternalNote] = useState(false);
     const [selectedChannel, setSelectedChannel] = useState<ChannelType>(conversation.channel || "sms");
+    const [prevConversationKey, setPrevConversationKey] = useState(`${conversation.id}:${conversation.channel}`);
     const [attachments, setAttachments] = useState<File[]>([]);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Sync selected channel when conversation changes
-    useEffect(() => {
+    const conversationKey = `${conversation.id}:${conversation.channel}`;
+    if (conversationKey !== prevConversationKey) {
+        setPrevConversationKey(conversationKey);
         setSelectedChannel(conversation.channel || "sms");
-    }, [conversation.id, conversation.channel]);
+    }
 
     const CANNED_RESPONSES = [
         { title: "Review Request", content: "Hi! It was a pleasure working with you. Would you mind leaving us a quick review? Here is the link: https://g.page/r/..." },
@@ -33,14 +39,10 @@ export function MessageInput({ conversation, onSendMessage }: MessageInputProps)
         { title: "Location Info", content: "We are located at 123 Main St. Parking is available in the back." }
     ];
 
-    const Mail = ({ className }: { className?: string }) => (
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg>
-    );
-
     const getChannelIcon = (channel: ChannelType) => {
         switch (channel) {
             case 'sms': return <Phone className="h-3 w-3" />;
-            case 'email': return <Mail className="h-3 w-3" />;
+            case 'email': return <MailIcon className="h-3 w-3" />;
             case 'whatsapp': return <MessageSquare className="h-3 w-3 text-green-500" />;
             default: return <MessageSquare className="h-3 w-3" />;
         }
@@ -101,7 +103,7 @@ export function MessageInput({ conversation, onSendMessage }: MessageInputProps)
                                         : "text-zinc-500 hover:text-zinc-900"
                                 )}
                             >
-                                <Mail className="h-3 w-3" /> Email
+                                <MailIcon className="h-3 w-3" /> Email
                             </Button>
                         </div>
                     )}

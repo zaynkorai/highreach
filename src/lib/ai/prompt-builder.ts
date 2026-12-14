@@ -154,11 +154,11 @@ export function buildPromptContext(
     thread: ActiveThreadContext,
     maxTokens: number = 4000
 ): FormattedPromptContext {
-    let systemPromptSnippet = buildSystemPromptContext(tenant, contact, thread);
-    let formattedMessages = buildChatMessages(thread);
+    const systemPromptSnippet = buildSystemPromptContext(tenant, contact, thread);
+    const formattedMessages = buildChatMessages(thread);
 
-    let systemTokens = estimateTokens(systemPromptSnippet);
-    let messageTokens = formattedMessages.reduce((sum, m) => sum + estimateTokens(m.content) + 4, 0);
+    const systemTokens = estimateTokens(systemPromptSnippet);
+    const messageTokens = formattedMessages.reduce((sum, m) => sum + estimateTokens(m.content) + 4, 0);
     let totalTokens = systemTokens + messageTokens;
 
     // If total exceeds maxTokens, trim messages from the start of thread (oldest first)

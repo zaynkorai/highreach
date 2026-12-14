@@ -111,14 +111,16 @@ export function ActionPanel({
     const [selectedActionId, setSelectedActionId] = useState<string | null>(initialActionId || null);
     const [config, setConfig] = useState<any>(initialConfig || {});
     const [search, setSearch] = useState("");
+    const [prevProps, setPrevProps] = useState({ initialActionId, initialConfig });
 
-    useEffect(() => {
+    if (prevProps.initialActionId !== initialActionId || prevProps.initialConfig !== initialConfig) {
+        setPrevProps({ initialActionId, initialConfig });
         if (initialActionId) {
             setSelectedActionId(initialActionId);
             setConfig(initialConfig || {});
             setStep("config");
         }
-    }, [initialActionId, initialConfig]);
+    }
 
     const handleSelect = (actionId: string) => {
         const action = ACTIONS.find(a => a.id === actionId);
@@ -467,14 +469,16 @@ export function WaitConfigPanel({ onSave, onClose, initialConfig }: any) {
     const [waitType, setWaitType] = useState(initialConfig?.waitType || "time_delay");
     const [duration, setDuration] = useState(initialConfig?.duration?.toString() || "1");
     const [unit, setUnit] = useState(initialConfig?.unit || "days");
+    const [prevInitialConfig, setPrevInitialConfig] = useState(initialConfig);
 
-    useEffect(() => {
+    if (prevInitialConfig !== initialConfig) {
+        setPrevInitialConfig(initialConfig);
         if (initialConfig) {
             setWaitType(initialConfig.waitType || "time_delay");
             setDuration(initialConfig.duration?.toString() || "1");
             setUnit(initialConfig.unit || "days");
         }
-    }, [initialConfig]);
+    }
 
     return (
         <div className="w-full bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 h-full flex flex-col">
@@ -529,15 +533,17 @@ export function IfElseConfigPanel({ onSave, onClose, initialConfig }: any) {
     const [field, setField] = useState(initialConfig?.field || "contact.email");
     const [operator, setOperator] = useState(initialConfig?.operator || "contains");
     const [value, setValue] = useState(initialConfig?.value || "");
+    const [prevInitialConfig, setPrevInitialConfig] = useState(initialConfig);
 
-    useEffect(() => {
+    if (prevInitialConfig !== initialConfig) {
+        setPrevInitialConfig(initialConfig);
         if (initialConfig) {
             setName(initialConfig.name || "Check Condition");
             setField(initialConfig.field || "contact.email");
             setOperator(initialConfig.operator || "contains");
             setValue(initialConfig.value || "");
         }
-    }, [initialConfig]);
+    }
 
     const fields = [
         { id: "contact.email", label: "Email Address" },

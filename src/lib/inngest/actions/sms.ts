@@ -12,7 +12,7 @@ export async function handleSendSms(
     tenantId: string
 ) {
     let to = triggerData.contact?.phone || triggerData.phone || triggerData.from_number;
-    let contactId = triggerData.contact?.id || triggerData.contact_id || triggerData.id;
+    const contactId = triggerData.contact?.id || triggerData.contact_id || triggerData.id;
 
     if (contactId) {
         const [found] = await db

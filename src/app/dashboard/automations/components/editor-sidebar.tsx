@@ -41,28 +41,38 @@ function SidebarSection({ title, children, defaultOpen = true }: { title: string
     );
 }
 
+const DraggableItem = ({
+    label,
+    icon,
+    onDragStart,
+    highlightColor,
+}: {
+    label: string;
+    icon: React.ReactNode;
+    onDragStart: (event: DragEvent) => void;
+    highlightColor: string;
+}) => (
+    <div
+        draggable
+        onDragStart={onDragStart}
+        className={cn(
+            "flex items-center gap-3 p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing group",
+            "hover:border-brand-500/50"
+        )}
+    >
+        <div className={cn("p-1.5 rounded-md transition-colors", highlightColor)}>
+            {icon}
+        </div>
+        <span className="text-sm font-medium group-hover:text-brand-600 transition-colors">{label}</span>
+    </div>
+);
+
 export function EditorSidebar() {
     const onDragStart = (event: DragEvent, nodeType: string, payload: any) => {
         event.dataTransfer.setData('application/reactflow', nodeType);
         event.dataTransfer.setData('application/payload', JSON.stringify(payload));
         event.dataTransfer.effectAllowed = 'move';
     };
-
-    const DraggableItem = ({ label, icon, onDragStart, highlightColor }: any) => (
-        <div
-            draggable
-            onDragStart={onDragStart}
-            className={cn(
-                "flex items-center gap-3 p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing group",
-                "hover:border-brand-500/50"
-            )}
-        >
-            <div className={cn("p-1.5 rounded-md transition-colors", highlightColor)}>
-                {icon}
-            </div>
-            <span className="text-sm font-medium group-hover:text-brand-600 transition-colors">{label}</span>
-        </div>
-    );
 
     return (
         <div className="w-72 bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 flex flex-col h-full z-10 shadow-lg shadow-zinc-200/50 dark:shadow-none">

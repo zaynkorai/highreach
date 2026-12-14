@@ -64,14 +64,37 @@ export default function AvailabilityTab() {
     }, []);
 
     useEffect(() => {
-        loadCalendars();
-    }, [loadCalendars]);
+        let cancelled = false;
+        getCalendars().then((res) => {
+            if (cancelled) return;
+            if (res.success && res.data) {
+                setCalendars(res.data);
+                if (res.data.length > 0) {
+                    setSelectedCalendarId((prev) => prev || res.data![0].id);
+                }
+            }
+            setIsLoading(false);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
-        if (selectedCalendarId) {
-            loadOverrides(selectedCalendarId);
-        }
-    }, [selectedCalendarId, loadOverrides]);
+        if (!selectedCalendarId) return;
+        let cancelled = false;
+        getOverrides(selectedCalendarId).then((res) => {
+            if (cancelled) return;
+            if (res.success && res.data) {
+                setOverrides(res.data);
+            } else {
+                setOverrides([]);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedCalendarId]);
 
     const handleCreateOverride = async () => {
         if (!selectedCalendarId || !newOverride.date) {

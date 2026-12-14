@@ -74,7 +74,7 @@ export function CreateWorkflowModal() {
                 steps.forEach((step, idx) => {
                     const nodeId = `step-${idx + 1}`;
                     let nodeType = "action";
-                    let data: any = { ...step.config };
+                    const data: any = { ...step.config };
 
                     if (step.type === "trigger") {
                         nodeType = "trigger";
