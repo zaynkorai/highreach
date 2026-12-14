@@ -38,16 +38,12 @@ export function createOAuthState(data: { userId: string; tenantId: string; [key:
  */
 export function verifyOAuthState(state: string): OAuthStateData | null {
     if (!state || !state.includes(".")) {
-        try {
-            const raw = JSON.parse(Buffer.from(state, "base64").toString());
-            if (raw.tenantId) return raw;
-        } catch {
-            return null;
-        }
         return null;
     }
 
-    const [base64Data, signature] = state.split(".");
+    const parts = state.split(".");
+    if (parts.length !== 2) return null;
+    const [base64Data, signature] = parts;
     if (!base64Data || !signature) return null;
 
     const expectedSignature = crypto
@@ -61,7 +57,11 @@ export function verifyOAuthState(state: string): OAuthStateData | null {
 
     try {
         const data = JSON.parse(Buffer.from(base64Data, "base64url").toString()) as OAuthStateData;
-        if (data.timestamp && Date.now() - data.timestamp > 15 * 60 * 1000) {
+        if (typeof data.timestamp !== "number") {
+            return null;
+        }
+        const ageMs = Date.now() - data.timestamp;
+        if (ageMs > 15 * 60 * 1000 || ageMs < -60 * 1000) {
             return null;
         }
         return data;

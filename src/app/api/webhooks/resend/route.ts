@@ -62,7 +62,14 @@ export async function POST(req: Request) {
         const rawBody = await req.text();
         const webhookSecret = process.env.RESEND_WEBHOOK_SECRET?.trim();
 
-        if (webhookSecret) {
+        if (!webhookSecret) {
+            if (process.env.NODE_ENV === "production") {
+                return NextResponse.json(
+                    { error: "RESEND_WEBHOOK_SECRET is required in production" },
+                    { status: 401 }
+                );
+            }
+        } else {
             const valid = verifySvixSignature(rawBody, req.headers, webhookSecret);
             if (!valid) {
                 return NextResponse.json(

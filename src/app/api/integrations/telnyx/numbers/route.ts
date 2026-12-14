@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getSessionWithRole } from "@/lib/auth/session";
 import { telnyx, normalizePhone } from "@/lib/telnyx";
 import { db, tenants } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { and, eq, ne, or } from "drizzle-orm";
 
 const assignOrOrderSchema = z.object({
     phoneNumber: z.string().min(7, "Valid phone number is required"),
@@ -15,6 +15,10 @@ export async function GET(req: Request) {
     const session = await getSessionWithRole();
     if (!session) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (session.role !== "owner" && session.role !== "admin") {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     if (!telnyx) {
@@ -106,6 +110,29 @@ export async function POST(req: Request) {
         }
 
         const formattedPhone = normalizePhone(parsed.data.phoneNumber);
+        const strippedPhone = formattedPhone.replace(/^\+1/, "");
+
+        const [claimedByOther] = await db
+            .select({ id: tenants.id })
+            .from(tenants)
+            .where(
+                and(
+                    ne(tenants.id, session.tenantId),
+                    or(
+                        eq(tenants.phoneNumber, formattedPhone),
+                        eq(tenants.phoneNumber, strippedPhone)
+                    )
+                )
+            )
+            .limit(1);
+
+        if (claimedByOther) {
+            return NextResponse.json(
+                { error: "This phone number is already assigned to another workspace" },
+                { status: 409 }
+            );
+        }
+
         const messagingProfileId =
             parsed.data.messagingProfileId || process.env.TELNYX_MESSAGING_PROFILE_ID;
 
