@@ -11,8 +11,8 @@ export async function updateSession(request: NextRequest) {
     const sessionCookie = getSessionCookie(request);
     const pathname = request.nextUrl.pathname;
 
-    // Protect /dashboard routes
-    if (pathname.startsWith("/dashboard")) {
+    // Protect /dashboard and /onboarding routes
+    if (pathname.startsWith("/dashboard") || pathname.startsWith("/onboarding")) {
         if (!sessionCookie) {
             const loginUrl = new URL("/login", request.url);
             loginUrl.searchParams.set("redirect", pathname);

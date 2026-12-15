@@ -22,8 +22,8 @@ const ALL_PERMISSIONS: AppPermission[] = [
     'knowledge.read', 'knowledge.write', 'ai.manage',
 ];
 
-// Admin gets everything except billing.write
-const ADMIN_EXCLUDED: AppPermission[] = ['billing.write'];
+// Admin gets everything except billing.write and owner-only team management
+const ADMIN_EXCLUDED: AppPermission[] = ['billing.write', 'team.remove', 'team.change_role'];
 
 const MEMBER_PERMISSIONS: AppPermission[] = [
     'contacts.read', 'contacts.write',

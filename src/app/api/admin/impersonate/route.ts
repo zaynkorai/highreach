@@ -1,8 +1,10 @@
-import { db, sessions, users } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { db, members, sessions, users } from "@/lib/db";
+import { and, eq } from "drizzle-orm";
 import { logAuditEvent, AUDIT_ACTIONS } from "@/lib/audit";
 import { timingSafeEqualStrings } from "@/lib/crypto";
 import { NextResponse, type NextRequest } from "next/server";
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(request: NextRequest) {
     const authHeader = request.headers.get("authorization");
@@ -18,18 +20,44 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { targetUserId, reason, adminId } = body;
 
-    if (!targetUserId || !reason || !adminId) {
+    if (
+        typeof targetUserId !== "string" ||
+        !UUID_REGEX.test(targetUserId) ||
+        typeof reason !== "string" ||
+        !reason.trim() ||
+        typeof adminId !== "string" ||
+        !adminId.trim()
+    ) {
         return NextResponse.json(
-            { error: "Missing required fields: targetUserId, reason, adminId" },
+            { error: "Missing or invalid required fields: targetUserId, reason, adminId" },
             { status: 400 }
         );
     }
 
     const [user] = await db.select().from(users).where(eq(users.id, targetUserId)).limit(1);
 
-    if (!user || !user.tenantId) {
+    if (!user) {
         return NextResponse.json(
-            { error: "Target user not found or has no tenant" },
+            { error: "Target user not found" },
+            { status: 404 }
+        );
+    }
+
+    const [membership] = user.tenantId
+        ? await db
+              .select({ organizationId: members.organizationId, role: members.role })
+              .from(members)
+              .where(and(eq(members.userId, user.id), eq(members.organizationId, user.tenantId)))
+              .limit(1)
+        : await db
+              .select({ organizationId: members.organizationId, role: members.role })
+              .from(members)
+              .where(eq(members.userId, user.id))
+              .limit(1);
+
+    if (!membership) {
+        return NextResponse.json(
+            { error: "Target user has no active organization membership" },
             { status: 404 }
         );
     }
@@ -41,22 +69,22 @@ export async function POST(request: NextRequest) {
         userId: user.id,
         token,
         expiresAt,
-        activeOrganizationId: user.tenantId,
+        activeOrganizationId: membership.organizationId,
     });
 
     await logAuditEvent({
-        tenantId: user.tenantId,
+        tenantId: membership.organizationId,
         userId: adminId,
         action: AUDIT_ACTIONS.IMPERSONATION_STARTED,
         resourceType: "user",
         resourceId: targetUserId,
-        metadata: { reason, target_role: user.role },
+        metadata: { reason: reason.trim(), target_role: membership.role },
     });
 
     return NextResponse.json({
         success: true,
         token,
-        tenantId: user.tenantId,
-        role: user.role,
+        tenantId: membership.organizationId,
+        role: membership.role,
     });
 }

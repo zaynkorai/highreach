@@ -1,4 +1,3 @@
-import { getSessionWithRole } from "@/lib/auth/session";
 import { auth } from "@/lib/auth/auth";
 import { db, users } from "@/lib/db";
 import { eq } from "drizzle-orm";
@@ -15,9 +14,9 @@ export async function GET(request: NextRequest) {
         return NextResponse.redirect(new URL("/login?error=invalid_invite", request.url));
     }
 
-    const session = await getSessionWithRole();
+    const sessionData = await auth.api.getSession({ headers: request.headers });
 
-    if (!session) {
+    if (!sessionData?.user) {
         const signupUrl = new URL("/signup", request.url);
         signupUrl.searchParams.set("invite", token);
         return NextResponse.redirect(signupUrl);
@@ -43,7 +42,7 @@ export async function GET(request: NextRequest) {
                     onboardingCompleted: true,
                     updatedAt: new Date(),
                 })
-                .where(eq(users.id, session.user.id));
+                .where(eq(users.id, sessionData.user.id));
 
             await auth.api.setActiveOrganization({
                 headers: request.headers,

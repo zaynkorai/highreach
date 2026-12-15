@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins";
+import { defaultAc, ownerAc, memberAc } from "better-auth/plugins/organization/access";
 import { db, users, sessions, accounts, verifications, tenants, members, invitations } from "@/lib/db";
 import { resend, isResendConfigured, getResendFromEmail } from "@/lib/resend";
 import { resolveAppUrl } from "./url";
@@ -10,10 +11,29 @@ export function getAppUrl(): string {
     return resolveAppUrl();
 }
 
+function getAuthSecret(): string | undefined {
+    const secret =
+        process.env.BETTER_AUTH_SECRET ||
+        process.env.AUTH_SECRET ||
+        process.env.JWT_SECRET;
+    if (!secret && process.env.NODE_ENV === "production") {
+        throw new Error("BETTER_AUTH_SECRET environment variable must be set in production");
+    }
+    return secret;
+}
+
+const adminAc = defaultAc.newRole({
+    organization: ["update"],
+    invitation: ["create", "cancel"],
+    member: [],
+    team: [],
+    ac: ["read"],
+});
+
 const appUrl = getAppUrl();
 
 export const auth = betterAuth({
-    secret: process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET || process.env.JWT_SECRET,
+    secret: getAuthSecret(),
     baseURL: appUrl,
     database: drizzleAdapter(db, {
         provider: "pg",
@@ -105,6 +125,11 @@ export const auth = betterAuth({
     },
     plugins: [
         organization({
+            roles: {
+                owner: ownerAc,
+                admin: adminAc,
+                member: memberAc,
+            },
             schema: {
                 organization: {
                     additionalFields: {

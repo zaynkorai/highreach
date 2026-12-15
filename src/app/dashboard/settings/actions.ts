@@ -147,7 +147,7 @@ export async function getUserProfile(): Promise<UserProfileData | null> {
         id: user.id,
         email: user.email,
         fullName: user.fullName || null,
-        role: user.role as AppRole,
+        role: session.role,
         tenantName: tenant?.name || "Workspace",
         createdAt: user.createdAt.toISOString(),
     };

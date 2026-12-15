@@ -3,10 +3,11 @@
 import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { auth, getAppUrl } from "./auth";
-import { db, members, users } from "@/lib/db";
+import { db, invitations, members, users } from "@/lib/db";
 import { logAuditEvent, AUDIT_ACTIONS } from "@/lib/audit";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function loginAction(formData: FormData) {
     try {
@@ -78,6 +79,35 @@ export async function signupAction(formData: FormData) {
             return { success: false, error: "All fields are required" };
         }
 
+        if (inviteToken) {
+            if (!UUID_REGEX.test(inviteToken)) {
+                return { success: false, error: "Invalid invitation link" };
+            }
+
+            const [invite] = await db
+                .select({
+                    id: invitations.id,
+                    email: invitations.email,
+                    status: invitations.status,
+                    expiresAt: invitations.expiresAt,
+                })
+                .from(invitations)
+                .where(eq(invitations.id, inviteToken))
+                .limit(1);
+
+            if (!invite || invite.status !== "pending") {
+                return { success: false, error: "Invitation is invalid or has already been used" };
+            }
+
+            if (invite.expiresAt <= new Date()) {
+                return { success: false, error: "Invitation has expired" };
+            }
+
+            if (invite.email.toLowerCase() !== email) {
+                return { success: false, error: "Please sign up with the email address that was invited" };
+            }
+        }
+
         const reqHeaders = await headers();
         const signupResult = await auth.api.signUpEmail({
             headers: reqHeaders,
@@ -95,18 +125,22 @@ export async function signupAction(formData: FormData) {
 
         const userId = signupResult.user.id;
 
-        if (inviteToken) {
-            const acceptResult = await auth.api.acceptInvitation({
-                headers: reqHeaders,
-                body: {
-                    invitationId: inviteToken,
-                },
-            });
+        try {
+            if (inviteToken) {
+                const acceptResult = await auth.api.acceptInvitation({
+                    headers: reqHeaders,
+                    body: {
+                        invitationId: inviteToken,
+                    },
+                });
 
-            const orgId = acceptResult?.invitation?.organizationId;
-            const role = acceptResult?.invitation?.role || "member";
+                const orgId = acceptResult?.invitation?.organizationId;
+                const role = acceptResult?.invitation?.role || "member";
 
-            if (orgId) {
+                if (!orgId) {
+                    throw new Error("Failed to accept invitation");
+                }
+
                 await db
                     .update(users)
                     .set({
@@ -130,25 +164,27 @@ export async function signupAction(formData: FormData) {
                     resourceId: userId,
                     metadata: { role, invited: true },
                 });
+
+                return { success: true };
             }
 
-            return { success: true };
-        }
+            // Create organization (tenant) for new owner
+            const cleanSlug = businessName.toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-");
+            const uniqueSlug = `${cleanSlug}-${Date.now().toString(36)}`;
 
-        // Create organization (tenant) for new owner
-        const cleanSlug = businessName.toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-");
-        const uniqueSlug = `${cleanSlug}-${Date.now().toString(36)}`;
+            const org = await auth.api.createOrganization({
+                headers: reqHeaders,
+                body: {
+                    name: businessName,
+                    slug: uniqueSlug,
+                    userId,
+                },
+            });
 
-        const org = await auth.api.createOrganization({
-            headers: reqHeaders,
-            body: {
-                name: businessName,
-                slug: uniqueSlug,
-                userId,
-            },
-        });
+            if (!org?.id) {
+                throw new Error("Failed to create organization");
+            }
 
-        if (org?.id) {
             await db
                 .update(users)
                 .set({
@@ -171,9 +207,12 @@ export async function signupAction(formData: FormData) {
                 resourceId: userId,
                 metadata: { businessName },
             });
-        }
 
-        return { success: true };
+            return { success: true };
+        } catch (provisionError) {
+            await db.delete(users).where(eq(users.id, userId)).catch(() => {});
+            throw provisionError;
+        }
     } catch (error: any) {
         const message = error?.body?.message || error?.message || "Failed to create account. Please try again.";
         return { success: false, error: message };

@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { auth } from "./auth";
-import { db, members, users } from "@/lib/db";
+import { db, members } from "@/lib/db";
 import type { AppRole } from "@/lib/types/database";
 
 export interface SessionUser {
@@ -75,17 +75,7 @@ export async function getSessionWithRole(): Promise<SessionWithRole | null> {
         }
 
         if (!activeTenantId || !activeRole) {
-            const [dbUser] = await db
-                .select({ tenantId: users.tenantId, role: users.role })
-                .from(users)
-                .where(eq(users.id, userId))
-                .limit(1);
-
-            if (!dbUser?.tenantId) {
-                return null;
-            }
-            activeTenantId = dbUser.tenantId;
-            activeRole = (dbUser.role as AppRole) || "member";
+            return null;
         }
 
         const activeFullName =

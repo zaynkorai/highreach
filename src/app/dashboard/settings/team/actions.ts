@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { requirePermission } from "@/lib/rbac/guard";
 import { auth, getAppUrl } from "@/lib/auth/auth";
-import { db, members, invitations, users } from "@/lib/db";
+import { db, members, invitations, users, sessions } from "@/lib/db";
 import { eq, and, desc, asc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import type { AppRole } from "@/lib/types/database";
@@ -88,6 +88,38 @@ export async function removeTeamMember(memberId: string) {
             },
         });
 
+        const [nextMembership] = await db
+            .select({
+                organizationId: members.organizationId,
+                role: members.role,
+            })
+            .from(members)
+            .where(eq(members.userId, member.userId))
+            .limit(1);
+
+        await Promise.all([
+            db
+                .update(users)
+                .set({
+                    tenantId: nextMembership?.organizationId ?? null,
+                    role: nextMembership?.role ?? "member",
+                    updatedAt: new Date(),
+                })
+                .where(eq(users.id, member.userId)),
+            db
+                .update(sessions)
+                .set({
+                    activeOrganizationId: nextMembership?.organizationId ?? null,
+                    updatedAt: new Date(),
+                })
+                .where(
+                    and(
+                        eq(sessions.userId, member.userId),
+                        eq(sessions.activeOrganizationId, session.tenantId)
+                    )
+                ),
+        ]);
+
         revalidatePath("/dashboard/settings/team");
         return { success: true };
     } catch (error: any) {
@@ -155,7 +187,22 @@ export async function changeTeamMemberRole(memberId: string, newRole: AppRole) {
  * Requires 'team.invite' permission.
  */
 export async function revokeInvitation(invitationId: string) {
-    await requirePermission("team.invite");
+    const session = await requirePermission("team.invite");
+
+    const [invitation] = await db
+        .select({ id: invitations.id })
+        .from(invitations)
+        .where(
+            and(
+                eq(invitations.id, invitationId),
+                eq(invitations.organizationId, session.tenantId)
+            )
+        )
+        .limit(1);
+
+    if (!invitation) {
+        return { success: false, error: "Invitation not found" };
+    }
 
     try {
         const reqHeaders = await headers();
