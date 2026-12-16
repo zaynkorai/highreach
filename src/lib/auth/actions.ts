@@ -59,8 +59,10 @@ export async function signupAction(formData: FormData) {
         const email = (formData.get("email") as string)?.toLowerCase().trim();
         const password = formData.get("password") as string;
         const confirmPassword = (formData.get("confirmPassword") as string) || "";
-        const businessName = (formData.get("businessName") as string)?.trim();
         const fullName = (formData.get("fullName") as string)?.trim() || "";
+        const businessName =
+            (formData.get("businessName") as string)?.trim() ||
+            (fullName ? `${fullName}'s Workspace` : `${email.split("@")[0]}'s Workspace`);
         const inviteToken = (formData.get("inviteToken") as string)?.trim();
 
         if (!email || !EMAIL_REGEX.test(email)) {

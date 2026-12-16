@@ -1,13 +1,14 @@
 "use server";
 
 import { getSessionWithRole } from "@/lib/auth/session";
-import { db, users } from "@/lib/db";
+import { db, tenants, users } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 export async function updateOnboarding(data: {
     step?: number;
     completed?: boolean;
+    companyName?: string;
     industry?: string;
     role?: string;
     firstName?: string;
@@ -30,10 +31,20 @@ export async function updateOnboarding(data: {
 
     try {
         await db.update(users).set(updates).where(eq(users.id, session.user.id));
+
+        if (data.companyName && session.tenantId) {
+            await db
+                .update(tenants)
+                .set({ name: data.companyName.trim() })
+                .where(eq(tenants.id, session.tenantId))
+                .catch(() => {});
+        }
+
         revalidatePath("/onboarding");
         return { success: true };
-    } catch (error: any) {
-        return { success: false, error: error.message };
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : "Unable to save progress";
+        return { success: false, error: message };
     }
 }
 
@@ -44,11 +55,12 @@ export async function completeOnboarding() {
     try {
         await db
             .update(users)
-            .set({ onboardingCompleted: true, updatedAt: new Date() })
+            .set({ onboardingCompleted: true, onboardingStep: 5, updatedAt: new Date() })
             .where(eq(users.id, session.user.id));
         revalidatePath("/");
         return { success: true };
-    } catch (error: any) {
-        return { success: false, error: error.message };
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : "Failed to complete onboarding";
+        return { success: false, error: message };
     }
 }

@@ -210,13 +210,6 @@ export function ClickUpNavbar() {
                   }`}
                 />
               </button>
-
-              <Link
-                href="#ai-core"
-                className="px-3 py-1.5 rounded-[8px] text-[14px] font-medium tracking-[-0.15px] text-[#646464] hover:text-[#202020] hover:bg-[#f0f0f0] transition-colors"
-              >
-                Intelligence
-              </Link>
               <Link
                 href="#industries"
                 className="px-3 py-1.5 rounded-[8px] text-[14px] font-medium tracking-[-0.15px] text-[#646464] hover:text-[#202020] hover:bg-[#f0f0f0] transition-colors"
@@ -240,12 +233,6 @@ export function ClickUpNavbar() {
 
           {/* Right: Actions */}
           <div className="hidden md:flex items-center gap-2">
-            <Link
-              href="/dashboard"
-              className="px-3 py-1.5 rounded-[8px] text-[14px] font-medium tracking-[-0.15px] text-[#646464] hover:text-[#202020] hover:bg-[#f0f0f0] transition-colors"
-            >
-              Live Demo
-            </Link>
             <Link
               href="/login"
               className="h-8 px-3 rounded-[8px] bg-[#f0f0f0] hover:bg-[#dedede] text-[#202020] text-[14px] font-semibold tracking-[-0.15px] inline-flex items-center justify-center transition-colors"
