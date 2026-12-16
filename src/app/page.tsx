@@ -6,6 +6,7 @@ import { ContextSprawlSection } from "../components/landing/context-sprawl-secti
 import { FeatureWallCarousel } from "../components/landing/feature-wall-carousel";
 import { AiCoreSection } from "../components/landing/ai-core-section";
 import { IndustrySolutionsTabs } from "../components/landing/industry-solutions-tabs";
+import { IntegrationsSection } from "../components/landing/integrations-section";
 import { BottomCtaAndFooter } from "../components/landing/bottom-cta-footer";
 
 const TRUSTED_BRANDS = [
@@ -121,6 +122,9 @@ export default function HomePage() {
 
         {/* Dashed-to-Solid Interactive Industry Solutions Tabs */}
         <IndustrySolutionsTabs />
+
+        {/* Calendar & CRM Integrations */}
+        <IntegrationsSection />
 
         {/* ROI Metrics + Pricing + Security + Mesh-Gradient CTA + 5-Column Footer */}
         <BottomCtaAndFooter />
