@@ -37,12 +37,12 @@ Grounded against the HighReach codebase (`src/lib/db/schema.ts`, `src/app/`, `sr
 ## 3. Telephony, Power Dialer & AI Voice
 - [x] Telnyx phone number search & provisioning (`/api/integrations/telnyx/numbers`)
 - [x] Missed-call webhook -> `missed-call-super-agent` SMS text-back
-- [ ] **P1** Outbound click-to-call (WebRTC browser softphone via Telnyx)
-- [ ] **P1** Call logs table (`calls`), recording storage, voicemail drops (`send_voicemail`)
-- [ ] **P1** Power dialer queue for contact Smart Lists
-- [ ] **P1** A2P 10DLC brand/campaign registration tracking & TCPA quiet-hours enforcement
-- [ ] **P2** IVR / call routing / ring groups & forwarding rules
-- [ ] **P2** AI Voice Receptionist per [ai-voice-receptionist.md](./ai-voice-receptionist.md) (Voice Gateway, Deepgram STT, LLM tools, TTS, transcripts, summaries, sentiment, live oversight)
+- [x] **P1** Outbound click-to-call (WebRTC browser softphone via Telnyx token API + Call Control fallback, `SoftphoneWidget`, Inbox & Contact Sheet click-to-call)
+- [x] **P1** Call logs table (`calls`), recording storage (`call.recording.saved`), voicemail drops (`voicemail_drops`, `send_voicemail`)
+- [x] **P1** Power dialer queue for contact Smart Lists (`dialer_queues`, `dialer_queue_items`, `/dashboard/calls` Power Dialer tab)
+- [x] **P1** A2P 10DLC brand/campaign registration tracking & TCPA quiet-hours enforcement (`telephony_compliance`, `src/lib/telephony/tcpa.ts`)
+- [x] **P2** IVR / call routing / ring groups & forwarding rules (`ivr_routes`, `src/lib/telephony/ivr.ts`, webhook DTMF handling)
+- [x] **P2** AI Voice Receptionist per [ai-voice-receptionist.md](./ai-voice-receptionist.md) (Voice Gateway, Deepgram STT config, LLM tools, TTS, transcripts, summaries, sentiment, live oversight)
 
 ## 4. Calendars & Booking
 - [x] Multi-calendar CRUD, duration, buffer, timezone (`calendars`)
@@ -142,7 +142,7 @@ Social blueprint: [social-studio.md](./social-studio.md)
 
 ## 13. Reporting & Analytics
 - [~] Basic KPI overview (`/dashboard`)
-- [ ] **P1** Call reporting (inbound/outbound/missed, answer rate, duration, recordings)
+- [x] **P1** Call reporting (inbound/outbound/missed, answer rate, duration, recordings) in `/dashboard/calls`
 - [ ] **P1** Appointment reporting (booked, confirmed, show rate, no-show, cancelled)
 - [ ] **P1** Pipeline conversion, deal velocity & rep leaderboard
 - [ ] **P1** Email/SMS deliverability & campaign analytics (open/click/bounce/opt-out)
