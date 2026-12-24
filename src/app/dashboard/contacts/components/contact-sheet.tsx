@@ -13,7 +13,9 @@ import {
     Circle,
     Plus,
     BellOff,
+    PhoneCall,
 } from "lucide-react";
+import { useSoftphoneStore } from "@/stores/softphone-store";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { getContactOpportunities } from "@/app/dashboard/pipelines/actions";
@@ -78,6 +80,7 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
     const [isLoadingTasks, setIsLoadingTasks] = useState(false);
     const [newTaskTitle, setNewTaskTitle] = useState("");
     const [creatingTask, setCreatingTask] = useState(false);
+    const openAndDial = useSoftphoneStore((s) => s.openAndDial);
 
     const form = useForm<ContactFormData>({
         resolver: zodResolver(contactSchema),
@@ -294,12 +297,32 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
                     {/* Header Section */}
                     <div className="px-6 py-6 border-b border-zinc-200 dark:border-zinc-800">
                         <SheetHeader className="mb-4 space-y-1">
-                            <SheetTitle className="text-xl font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                                {contact ? "Edit Contact" : "Create Contact"}
-                                {contact && (
-                                    <Badge variant="secondary" className="font-normal text-xs">
-                                        {contact.source || "manual"}
-                                    </Badge>
+                            <SheetTitle className="text-xl font-semibold text-zinc-900 dark:text-zinc-100 flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-2">
+                                    {contact ? "Edit Contact" : "Create Contact"}
+                                    {contact && (
+                                        <Badge variant="secondary" className="font-normal text-xs">
+                                            {contact.source || "manual"}
+                                        </Badge>
+                                    )}
+                                </span>
+                                {contact?.phone && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 gap-1.5 text-xs"
+                                        disabled={Boolean(contact.dnd_call || contact.dnd_all)}
+                                        onClick={() =>
+                                            openAndDial({
+                                                toNumber: contact.phone!,
+                                                contactId: contact.id,
+                                                contactName: `${contact.first_name}${contact.last_name ? ` ${contact.last_name}` : ""}`,
+                                            })
+                                        }
+                                    >
+                                        <PhoneCall className="w-3.5 h-3.5" /> Call
+                                    </Button>
                                 )}
                             </SheetTitle>
                             <SheetDescription className="text-zinc-500 dark:text-zinc-400">

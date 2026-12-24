@@ -1,6 +1,7 @@
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { MobileHeader } from "@/components/mobile-header";
 import { GlobalSearch } from "@/components/global-search";
+import { SoftphoneWidget } from "@/components/telephony/softphone-widget";
 import { getSessionWithRole } from "@/lib/auth/session";
 import { db, users } from "@/lib/db";
 import { eq } from "drizzle-orm";
@@ -35,6 +36,7 @@ export default async function DashboardLayout({
     return (
         <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
             <GlobalSearch />
+            <SoftphoneWidget />
             <DashboardSidebar />
             <div className="flex-1 flex flex-col min-h-screen min-w-0 lg:ml-64">
                 <MobileHeader />

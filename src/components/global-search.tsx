@@ -9,6 +9,7 @@ import {
     Columns3,
     Loader2,
     MessageSquare,
+    PhoneCall,
     Users,
 } from "lucide-react";
 import {
@@ -28,6 +29,7 @@ const QUICK_NAV = [
     { label: "Deals Board", href: "/dashboard/pipelines", icon: Columns3 },
     { label: "Tasks", href: "/dashboard/tasks", icon: CheckSquare },
     { label: "Unified Inbox", href: "/dashboard/inbox", icon: MessageSquare },
+    { label: "Calls & Voice", href: "/dashboard/calls", icon: PhoneCall },
     { label: "Calendars", href: "/dashboard/calendars", icon: Calendar },
 ];
 

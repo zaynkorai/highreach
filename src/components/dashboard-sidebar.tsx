@@ -25,6 +25,7 @@ import {
     CheckSquare,
     Building2,
     Search,
+    PhoneCall,
 } from "lucide-react";
 
 interface SubNavItem {
@@ -50,6 +51,7 @@ const navGroups: NavGroup[] = [
         items: [
             { href: "/dashboard", icon: LayoutDashboard, label: "Overview" },
             { href: "/dashboard/inbox", icon: Inbox, label: "Inbox" },
+            { href: "/dashboard/calls", icon: PhoneCall, label: "Calls & Voice" },
             { href: "/dashboard/calendars", icon: Calendar, label: "Calendars" },
             {
                 href: "/dashboard/pipelines",

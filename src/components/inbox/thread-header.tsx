@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ArrowLeft, Star, Phone, Info, CheckCircle, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useSoftphoneStore } from "@/stores/softphone-store";
 
 interface ThreadHeaderProps {
     conversation: Conversation;
@@ -29,6 +30,10 @@ export function ThreadHeader({
     };
 
     const phoneNumber = conversation.contact?.phone;
+    const openAndDial = useSoftphoneStore((s) => s.openAndDial);
+    const contactName = conversation.contact
+        ? `${conversation.contact.first_name}${conversation.contact.last_name ? ` ${conversation.contact.last_name}` : ""}`
+        : null;
 
     return (
         <div className="h-16 border-b border-zinc-200 dark:border-zinc-800 px-4 md:px-6 flex items-center justify-between shrink-0 bg-white/50 dark:bg-zinc-950/50 backdrop-blur-md sticky top-0 z-10 font-sans">
@@ -109,11 +114,20 @@ export function ThreadHeader({
                     <Tooltip>
                         <TooltipTrigger asChild>
                             {phoneNumber ? (
-                                <a href={`tel:${phoneNumber}`} className="inline-flex">
-                                    <Button variant="ghost" size="icon" className="rounded-xl">
-                                        <Phone className="h-4 w-4 text-zinc-400 hover:text-brand-500 transition-colors" />
-                                    </Button>
-                                </a>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="rounded-xl"
+                                    onClick={() =>
+                                        openAndDial({
+                                            toNumber: phoneNumber,
+                                            contactId: conversation.contact?.id,
+                                            contactName,
+                                        })
+                                    }
+                                >
+                                    <Phone className="h-4 w-4 text-zinc-400 hover:text-brand-500 transition-colors" />
+                                </Button>
                             ) : (
                                 <Button variant="ghost" size="icon" className="rounded-xl opacity-40 cursor-not-allowed">
                                     <Phone className="h-4 w-4 text-zinc-400" />
