@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { AppRole } from "@/lib/types/database";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { cn } from "@/lib/utils";
-import { Building2, User, Users, Plug, CreditCard } from "lucide-react";
+import { Building2, User, Users, Plug, CreditCard, SlidersHorizontal } from "lucide-react";
 
 interface SettingsSidebarProps {
     userRole?: AppRole;
@@ -18,6 +18,7 @@ export function SettingsSidebar({ userRole = "member" }: SettingsSidebarProps) {
         { id: "organization", label: "Organization Profile", icon: Building2, href: "/dashboard/settings", permission: null },
         { id: "account", label: "Personal Profile", icon: User, href: "/dashboard/settings/account", permission: null },
         { id: "team", label: "Team", icon: Users, href: "/dashboard/settings/team", permission: "team.read" as const },
+        { id: "custom-fields", label: "Custom Fields", icon: SlidersHorizontal, href: "/dashboard/settings/custom-fields", permission: "settings.read" as const },
         { id: "integrations", label: "Integrations", icon: Plug, href: "/dashboard/settings/integrations", permission: null },
         { id: "billing", label: "Billing", icon: CreditCard, href: "/dashboard/settings/billing", permission: "billing.read" as const },
     ];

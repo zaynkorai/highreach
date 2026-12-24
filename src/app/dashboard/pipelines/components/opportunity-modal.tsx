@@ -24,6 +24,13 @@ import {
 } from "@/components/ui/select";
 import { Contact } from "@/types/contact";
 import { Opportunity, PipelineStage } from "@/types/pipeline";
+import type { CustomFieldDef } from "@/types/crm";
+import {
+    listCustomFieldDefs,
+    getCustomFieldValues,
+    saveCustomFieldValues,
+} from "@/app/dashboard/settings/custom-fields/actions";
+import { CustomFieldsSection } from "@/components/crm/custom-fields-section";
 
 interface OpportunityModalProps {
     isOpen: boolean;
@@ -45,6 +52,8 @@ export function OpportunityModal({
     opportunity,
 }: OpportunityModalProps) {
     const [isLoading, setIsLoading] = useState(false);
+    const [customFieldDefs, setCustomFieldDefs] = useState<CustomFieldDef[]>([]);
+    const [customFieldVals, setCustomFieldVals] = useState<Record<string, string>>({});
     const isEditing = Boolean(opportunity);
 
     const {
@@ -67,6 +76,12 @@ export function OpportunityModal({
 
     useEffect(() => {
         if (isOpen) {
+            listCustomFieldDefs("opportunity")
+                .then((res) => {
+                    if (res.success && res.data) setCustomFieldDefs(res.data);
+                })
+                .catch(() => {});
+
             if (opportunity) {
                 reset({
                     title: opportunity.title,
@@ -75,6 +90,12 @@ export function OpportunityModal({
                     contactId: opportunity.contact_id,
                     pipelineStageId: opportunity.pipeline_stage_id,
                 });
+                getCustomFieldValues("opportunity", opportunity.id)
+                    .then((res) => {
+                        if (res.success && res.data) setCustomFieldVals(res.data);
+                        else setCustomFieldVals({});
+                    })
+                    .catch(() => setCustomFieldVals({}));
             } else {
                 reset({
                     title: "",
@@ -83,6 +104,7 @@ export function OpportunityModal({
                     contactId: "",
                     pipelineStageId: defaultStageId || stages[0]?.id || "",
                 });
+                setCustomFieldVals({});
             }
         }
     }, [isOpen, opportunity, defaultStageId, stages, reset]);
@@ -97,6 +119,9 @@ export function OpportunityModal({
             if (isEditing && opportunity) {
                 const res = await updateOpportunity(opportunity.id, data);
                 if (res.success) {
+                    if (customFieldDefs.length > 0 && Object.keys(customFieldVals).length > 0) {
+                        await saveCustomFieldValues("opportunity", opportunity.id, customFieldVals).catch(() => {});
+                    }
                     toast.success("Opportunity updated successfully");
                     onSuccess(res.data as Opportunity);
                     reset();
@@ -107,8 +132,12 @@ export function OpportunityModal({
             } else {
                 const res = await createOpportunity(data);
                 if (res.success) {
+                    const created = res.data as Opportunity;
+                    if (created?.id && customFieldDefs.length > 0 && Object.keys(customFieldVals).length > 0) {
+                        await saveCustomFieldValues("opportunity", created.id, customFieldVals).catch(() => {});
+                    }
                     toast.success("Opportunity created successfully");
-                    onSuccess(res.data as Opportunity);
+                    onSuccess(created);
                     reset();
                     onClose();
                 } else {
@@ -275,6 +304,15 @@ export function OpportunityModal({
                                 </SelectContent>
                             </Select>
                         </div>
+
+                        <CustomFieldsSection
+                            compact
+                            definitions={customFieldDefs}
+                            values={customFieldVals}
+                            onChange={(fieldDefId, value) =>
+                                setCustomFieldVals((prev) => ({ ...prev, [fieldDefId]: value }))
+                            }
+                        />
                     </div>
 
                     <div className="flex items-center gap-3 pt-3">
