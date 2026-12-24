@@ -33,6 +33,8 @@ export const processEvent = inngest.createFunction(
         { event: "opportunity.status_changed" },
         { event: "contact.tag_added" },
         { event: "contact.tag_removed" },
+        { event: "contact.dnd_changed" },
+        { event: "contact.birthday" },
     ],
     async ({ event, step }) => {
         const tenantId = (event.data as any)?.tenant_id;

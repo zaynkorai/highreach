@@ -1,7 +1,8 @@
 import { db, conversations, messages, contacts, tenants } from "@/lib/db";
 import { eq, and, desc, asc, inArray } from "drizzle-orm";
 import type { Conversation, Message, ChannelType } from "@/types/inbox";
-import { telnyx, sendTelnyxSms, isContactOptedOut } from "@/lib/telnyx";
+import { telnyx, sendTelnyxSms } from "@/lib/telnyx";
+import { isChannelBlocked } from "@/lib/crm/contact-utils";
 import { resend, isResendConfigured, getResendFromEmail } from "@/lib/resend";
 
 export class InboxService {
@@ -136,8 +137,8 @@ export class InboxService {
                     throw new Error("Tenant does not have an outbound SMS phone number configured");
                 }
 
-                if (isContactOptedOut((convData.contact as any)?.tags)) {
-                    throw new Error("Cannot send SMS: Contact has opted out of SMS messages");
+                if (isChannelBlocked(convData.contact, "sms")) {
+                    throw new Error("Cannot send SMS: Contact has SMS/All DND enabled");
                 }
 
                 if (!telnyx) {
@@ -161,6 +162,10 @@ export class InboxService {
                 const recipientEmail = convData.contact?.email;
                 if (!recipientEmail) {
                     throw new Error("Cannot send email: Contact does not have an email address");
+                }
+
+                if (isChannelBlocked(convData.contact, "email")) {
+                    throw new Error("Cannot send email: Contact has Email/All DND enabled");
                 }
 
                 if (!isResendConfigured()) {

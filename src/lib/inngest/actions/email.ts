@@ -1,4 +1,5 @@
 import { resend, isResendConfigured, getResendFromEmail } from "@/lib/resend";
+import { isChannelBlocked } from "@/lib/crm/contact-utils";
 import { formatTemplate } from "../utils/helpers";
 import { WorkflowNode } from "../types";
 import { db } from "@/lib/db";
@@ -14,14 +15,25 @@ export async function handleSendEmail(
     let to = triggerData.contact?.email || triggerData.email;
     const contactId = triggerData.contact?.id || triggerData.contact_id || triggerData.id;
 
-    if (!to && contactId) {
+    if (contactId) {
         const [found] = await db
-            .select({ email: contacts.email, id: contacts.id })
+            .select({
+                email: contacts.email,
+                id: contacts.id,
+                dndEmail: contacts.dndEmail,
+                dndAll: contacts.dndAll,
+            })
             .from(contacts)
             .where(and(eq(contacts.id, contactId), eq(contacts.tenantId, tenantId)))
             .limit(1);
-        if (found?.email) {
-            to = found.email;
+        if (found) {
+            if (isChannelBlocked(found, "email")) {
+                console.log(`[Email Skipped] Contact ${contactId} has Email/All DND enabled.`);
+                return;
+            }
+            if (!to && found.email) {
+                to = found.email;
+            }
         }
     }
 

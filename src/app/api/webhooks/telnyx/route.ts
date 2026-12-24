@@ -69,8 +69,9 @@ export async function POST(req: Request) {
             // B. Find or Create Contact
             let contactId: string;
             let contactTags: string[] = [];
+            let contactDndSms = false;
             const [existingContact] = await db
-                .select({ id: contacts.id, tags: contacts.tags })
+                .select({ id: contacts.id, tags: contacts.tags, dndSms: contacts.dndSms })
                 .from(contacts)
                 .where(
                     and(
@@ -83,6 +84,7 @@ export async function POST(req: Request) {
             if (existingContact) {
                 contactId = existingContact.id;
                 contactTags = existingContact.tags ?? [];
+                contactDndSms = Boolean(existingContact.dndSms);
             } else {
                 const [newContact] = await db
                     .insert(contacts)
@@ -101,11 +103,13 @@ export async function POST(req: Request) {
             // B2. TCPA / 10DLC Opt-Out & Opt-In Keyword Handling
             const normalizedKeyword = (text || "").trim().toUpperCase();
             if (OPT_OUT_KEYWORDS.has(normalizedKeyword)) {
-                if (!contactTags.includes(SMS_OPT_OUT_TAG)) {
-                    const updatedTags = [...contactTags, SMS_OPT_OUT_TAG];
+                if (!contactDndSms || !contactTags.includes(SMS_OPT_OUT_TAG)) {
+                    const updatedTags = contactTags.includes(SMS_OPT_OUT_TAG)
+                        ? contactTags
+                        : [...contactTags, SMS_OPT_OUT_TAG];
                     await db
                         .update(contacts)
-                        .set({ tags: updatedTags, updatedAt: new Date() })
+                        .set({ tags: updatedTags, dndSms: true, updatedAt: new Date() })
                         .where(eq(contacts.id, contactId));
                     await db.insert(contactActivities).values({
                         contactId,
@@ -114,13 +118,23 @@ export async function POST(req: Request) {
                         content: `Contact opted out of SMS via "${normalizedKeyword}"`,
                         metadata: { event: "sms_opt_out", keyword: normalizedKeyword },
                     });
+                    await inngest.send({
+                        name: "contact.dnd_changed",
+                        data: {
+                            contact_id: contactId,
+                            tenant_id: tenant.id,
+                            channel: "sms",
+                            enabled: true,
+                            source: "telnyx_keyword",
+                        },
+                    }).catch(() => {});
                 }
             } else if (OPT_IN_KEYWORDS.has(normalizedKeyword)) {
-                if (contactTags.includes(SMS_OPT_OUT_TAG)) {
+                if (contactDndSms || contactTags.includes(SMS_OPT_OUT_TAG)) {
                     const updatedTags = contactTags.filter((t) => t !== SMS_OPT_OUT_TAG);
                     await db
                         .update(contacts)
-                        .set({ tags: updatedTags, updatedAt: new Date() })
+                        .set({ tags: updatedTags, dndSms: false, updatedAt: new Date() })
                         .where(eq(contacts.id, contactId));
                     await db.insert(contactActivities).values({
                         contactId,
@@ -129,6 +143,16 @@ export async function POST(req: Request) {
                         content: `Contact opted back into SMS via "${normalizedKeyword}"`,
                         metadata: { event: "sms_opt_in", keyword: normalizedKeyword },
                     });
+                    await inngest.send({
+                        name: "contact.dnd_changed",
+                        data: {
+                            contact_id: contactId,
+                            tenant_id: tenant.id,
+                            channel: "sms",
+                            enabled: false,
+                            source: "telnyx_keyword",
+                        },
+                    }).catch(() => {});
                 }
             }
 

@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { contactActivities } from "@/lib/db/schema";
+import { contactActivities, tasks } from "@/lib/db/schema";
 import { formatTemplate } from "../utils/helpers";
 
 export async function handleInternalNotification(
@@ -31,9 +31,29 @@ export async function handleCreateTask(
     triggerData: Record<string, any>,
     tenantId: string
 ) {
-    const contactId = triggerData.contact?.id || triggerData.contact_id || triggerData.id;
+    const contactId = triggerData.contact?.id || triggerData.contact_id || triggerData.id || null;
+    const opportunityId = triggerData.opportunity_id || triggerData.opportunity?.id || null;
     const taskTitle = formatTemplate(config.taskTitle || config.title || "Follow-up Task", triggerData);
-    const dueDate = config.dueDate || config.due_date || null;
+    const description = config.description ? formatTemplate(String(config.description), triggerData) : null;
+    const rawDueDate = config.dueDate || config.due_date || null;
+    const dueDate = rawDueDate ? new Date(rawDueDate) : null;
+    const priority = ["low", "medium", "high"].includes(config.priority) ? config.priority : "medium";
+    const assignedTo = config.assigned_to || config.assignedTo || null;
+
+    const [createdTask] = await db
+        .insert(tasks)
+        .values({
+            tenantId,
+            contactId,
+            opportunityId,
+            assignedTo,
+            title: taskTitle,
+            description,
+            priority,
+            status: "pending",
+            dueDate: dueDate && !Number.isNaN(dueDate.getTime()) ? dueDate : null,
+        })
+        .returning({ id: tasks.id });
 
     if (contactId) {
         await db.insert(contactActivities).values({
@@ -42,10 +62,12 @@ export async function handleCreateTask(
             type: "task_created",
             content: `Task: ${taskTitle}`,
             metadata: {
+                task_id: createdTask?.id,
                 title: taskTitle,
-                due_date: dueDate,
+                due_date: rawDueDate,
+                priority,
                 status: "pending",
-                assigned_to: config.assigned_to || null,
+                assigned_to: assignedTo,
             }
         });
     }

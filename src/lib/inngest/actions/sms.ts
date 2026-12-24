@@ -1,4 +1,5 @@
-import { telnyx, sendTelnyxSms, isContactOptedOut } from "@/lib/telnyx";
+import { telnyx, sendTelnyxSms } from "@/lib/telnyx";
+import { isChannelBlocked } from "@/lib/crm/contact-utils";
 import { formatTemplate } from "../utils/helpers";
 import { WorkflowNode } from "../types";
 import { db } from "@/lib/db";
@@ -16,13 +17,19 @@ export async function handleSendSms(
 
     if (contactId) {
         const [found] = await db
-            .select({ phone: contacts.phone, id: contacts.id, tags: contacts.tags })
+            .select({
+                phone: contacts.phone,
+                id: contacts.id,
+                tags: contacts.tags,
+                dndSms: contacts.dndSms,
+                dndAll: contacts.dndAll,
+            })
             .from(contacts)
             .where(and(eq(contacts.id, contactId), eq(contacts.tenantId, tenantId)))
             .limit(1);
         if (found) {
-            if (isContactOptedOut(found.tags)) {
-                console.log(`[SMS Skipped] Contact ${contactId} has opted out of SMS.`);
+            if (isChannelBlocked(found, "sms")) {
+                console.log(`[SMS Skipped] Contact ${contactId} has SMS/All DND enabled.`);
                 return;
             }
             if (!to && found.phone) {

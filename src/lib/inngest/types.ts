@@ -76,6 +76,28 @@ type ContactTagRemoved = {
     };
 };
 
+type ContactDndChanged = {
+    data: {
+        contact_id: string;
+        tenant_id: string;
+        channel: "sms" | "email" | "call" | "all";
+        enabled: boolean;
+        source?: string;
+        [key: string]: any;
+    };
+};
+
+type ContactBirthday = {
+    data: {
+        contact_id: string;
+        tenant_id: string;
+        first_name?: string;
+        last_name?: string | null;
+        date_of_birth: string;
+        [key: string]: any;
+    };
+};
+
 type CallMissed = {
     data: {
         call_control_id?: string;
@@ -113,6 +135,8 @@ export const schemas = new EventSchemas().fromRecord<{
     "contact.created": ContactCreated;
     "contact.tag_added": ContactTagAdded;
     "contact.tag_removed": ContactTagRemoved;
+    "contact.dnd_changed": ContactDndChanged;
+    "contact.birthday": ContactBirthday;
     "form.submitted": FormSubmitted;
     "opportunity.created": OpportunityCreated;
     "opportunity.stage_changed": OpportunityStageChanged;
