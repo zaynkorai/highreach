@@ -18,7 +18,14 @@ import {
     CommandList,
     CommandSeparator,
 } from "@/components/ui/command";
-import { Check, Filter, Plus, Search, X as XIcon } from "lucide-react";
+import { BellOff, Check, Download, Filter, Merge, Plus, Search, X as XIcon } from "lucide-react";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 interface ContactToolbarProps {
@@ -28,12 +35,16 @@ interface ContactToolbarProps {
     onDeleteView: (id: string, e: React.MouseEvent) => void;
     onSaveView: () => void;
     onImportClick: () => void;
+    onExportClick: () => void;
+    onDuplicatesClick: () => void;
     onAddContactClick: () => void;
     searchQuery: string;
     onSearchChange: (value: string) => void;
     filterSource: string;
     allSources: string[];
     onSourceChange: (source: string) => void;
+    filterDnd: string;
+    onDndChange: (dnd: string) => void;
     filterTags: string[];
     allTags: string[];
     onTagToggle: (tag: string) => void;
@@ -49,12 +60,16 @@ export function ContactToolbar({
     onDeleteView,
     onSaveView,
     onImportClick,
+    onExportClick,
+    onDuplicatesClick,
     onAddContactClick,
     searchQuery,
     onSearchChange,
     filterSource,
     allSources,
     onSourceChange,
+    filterDnd,
+    onDndChange,
     filterTags,
     allTags,
     onTagToggle,
@@ -121,15 +136,22 @@ export function ContactToolbar({
                 </div>
 
                 {/* Primary Actions */}
-                <div className="flex gap-3">
-                    <Button variant="outline" onClick={onImportClick}>
+                <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" onClick={onDuplicatesClick} className="h-9 gap-1.5">
+                        <Merge className="h-4 w-4" /> Duplicates
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={onExportClick} className="h-9 gap-1.5">
+                        <Download className="h-4 w-4" /> Export
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={onImportClick} className="h-9">
                         Import CSV
                     </Button>
                     <Button
+                        size="sm"
                         onClick={onAddContactClick}
-                        className="bg-brand-600 hover:bg-brand-700 text-white"
+                        className="h-9 bg-brand-600 hover:bg-brand-700 text-white"
                     >
-                        <Plus className="mr-2 h-4 w-4" /> Add Contact
+                        <Plus className="mr-1.5 h-4 w-4" /> Add Contact
                     </Button>
                 </div>
             </div>
@@ -280,6 +302,24 @@ export function ContactToolbar({
                         </Command>
                     </PopoverContent>
                 </Popover>
+
+                {/* DND Filter */}
+                <Select value={filterDnd} onValueChange={onDndChange}>
+                    <SelectTrigger className="w-full sm:w-[155px] border-dashed bg-white dark:bg-zinc-900">
+                        <div className="flex items-center gap-1.5">
+                            <BellOff className="h-3.5 w-3.5 text-zinc-500" />
+                            <SelectValue placeholder="DND" />
+                        </div>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All DND</SelectItem>
+                        <SelectItem value="any">Any DND</SelectItem>
+                        <SelectItem value="sms">SMS DND</SelectItem>
+                        <SelectItem value="email">Email DND</SelectItem>
+                        <SelectItem value="call">Call DND</SelectItem>
+                        <SelectItem value="none">No DND</SelectItem>
+                    </SelectContent>
+                </Select>
 
                 {/* Reset Filters */}
                 {hasActiveFilters && (

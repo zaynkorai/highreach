@@ -36,6 +36,7 @@ export function useContactFilters({ initialViews, paginatedContacts }: UseContac
     const urlQuery = searchParams.get("q") || "";
     const urlTag = searchParams.get("tag") || "";
     const urlSource = searchParams.get("source") || "all";
+    const urlDnd = searchParams.get("dnd") || "all";
     const urlSortBy = (searchParams.get("sortBy") as SortConfig["key"]) || "created_at";
     const urlSortOrder = (searchParams.get("sortOrder") as "asc" | "desc") || "desc";
 
@@ -98,6 +99,10 @@ export function useContactFilters({ initialViews, paginatedContacts }: UseContac
         updateUrl({ source: source === "all" ? null : source, page: "1" });
     };
 
+    const handleDndChange = (dnd: string) => {
+        updateUrl({ dnd: dnd === "all" ? null : dnd, page: "1" });
+    };
+
     const handleSort = (key: keyof Contact | "name") => {
         const nextDirection = sortConfig.key === key && sortConfig.direction === "asc" ? "desc" : "asc";
         setSortConfig({ key, direction: nextDirection });
@@ -120,6 +125,7 @@ export function useContactFilters({ initialViews, paginatedContacts }: UseContac
             source: filterSource === "all" ? undefined : filterSource,
             tags: filterTags.length > 0 ? filterTags : undefined,
             searchQuery: searchQuery || undefined,
+            dnd: urlDnd === "all" ? undefined : urlDnd,
             sort: sortConfig,
         };
 
@@ -146,7 +152,7 @@ export function useContactFilters({ initialViews, paginatedContacts }: UseContac
             setSearchQueryState("");
             setStoreFilterSource("all");
             setFilterTags([]);
-            updateUrl({ q: null, tag: null, source: null, sortBy: null, sortOrder: null, page: "1" });
+            updateUrl({ q: null, tag: null, source: null, dnd: null, sortBy: null, sortOrder: null, page: "1" });
             return;
         }
 
@@ -163,6 +169,7 @@ export function useContactFilters({ initialViews, paginatedContacts }: UseContac
             q: view.filters.searchQuery || null,
             tag: view.filters.tags?.[0] || null,
             source: viewSource === "all" ? null : viewSource,
+            dnd: view.filters.dnd || null,
             sortBy: view.filters.sort?.key || null,
             sortOrder: view.filters.sort?.direction || null,
             page: "1",
@@ -214,7 +221,7 @@ export function useContactFilters({ initialViews, paginatedContacts }: UseContac
     );
 
     const hasActiveFilters = Boolean(
-        searchQuery || urlTag || (filterSource && filterSource !== "all") || filterTags.length > 0
+        searchQuery || urlTag || (filterSource && filterSource !== "all") || urlDnd !== "all" || filterTags.length > 0
     );
 
     return {
@@ -236,6 +243,8 @@ export function useContactFilters({ initialViews, paginatedContacts }: UseContac
         setSearchQuery,
         filterSource,
         setFilterSource: handleSourceChange,
+        filterDnd: urlDnd,
+        setFilterDnd: handleDndChange,
         filterTags: urlTag ? [urlTag] : filterTags,
         setFilterTags,
         onTagToggle,

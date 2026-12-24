@@ -14,6 +14,7 @@ import { ContactBulkBar } from "./contact-bulk-bar";
 import { ContactSheet } from "./contact-sheet";
 import { DeleteContactModal } from "./delete-contact-modal";
 import { CsvImportModal } from "./csv-import-modal";
+import { DuplicatesModal } from "./duplicates-modal";
 
 interface ContactListProps {
     initialPaginatedContacts: PaginatedContacts;
@@ -35,6 +36,7 @@ export function ContactList({ initialPaginatedContacts, initialViews }: ContactL
     const [isSheetOpen, setIsSheetOpen] = useState(false);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
+    const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false);
     const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
 
     // Sync initial contacts into store
@@ -103,6 +105,16 @@ export function ContactList({ initialPaginatedContacts, initialViews }: ContactL
         }
     };
 
+    const handleExportCsv = () => {
+        const params = new URLSearchParams();
+        if (filters.searchQuery) params.set("q", filters.searchQuery);
+        if (filters.filterSource && filters.filterSource !== "all") params.set("source", filters.filterSource);
+        if (filters.filterTags[0]) params.set("tag", filters.filterTags[0]);
+        if (filters.filterDnd && filters.filterDnd !== "all") params.set("dnd", filters.filterDnd);
+        const query = params.toString();
+        window.location.href = `/api/contacts/export${query ? `?${query}` : ""}`;
+    };
+
     return (
         <div className="space-y-6 h-full flex flex-col">
             <ContactToolbar
@@ -112,12 +124,16 @@ export function ContactList({ initialPaginatedContacts, initialViews }: ContactL
                 onDeleteView={filters.handleDeleteView}
                 onSaveView={filters.handleSaveView}
                 onImportClick={() => setIsImportOpen(true)}
+                onExportClick={handleExportCsv}
+                onDuplicatesClick={() => setIsDuplicatesOpen(true)}
                 onAddContactClick={handleOpenCreate}
                 searchQuery={filters.searchQuery}
                 onSearchChange={filters.setSearchQuery}
                 filterSource={filters.filterSource}
                 allSources={filters.allSources}
                 onSourceChange={filters.setFilterSource}
+                filterDnd={filters.filterDnd}
+                onDndChange={filters.setFilterDnd}
                 filterTags={filters.filterTags}
                 allTags={filters.allTags}
                 onTagToggle={filters.onTagToggle}
@@ -178,6 +194,12 @@ export function ContactList({ initialPaginatedContacts, initialViews }: ContactL
                 isOpen={isImportOpen}
                 onClose={() => setIsImportOpen(false)}
                 onSuccess={handleRefresh}
+            />
+
+            <DuplicatesModal
+                open={isDuplicatesOpen}
+                onOpenChange={setIsDuplicatesOpen}
+                onMerged={handleRefresh}
             />
         </div>
     );

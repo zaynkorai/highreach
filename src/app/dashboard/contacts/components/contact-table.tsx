@@ -4,7 +4,7 @@ import { Contact } from "@/types/contact";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowUpDown, Search, Edit2, Trash2 } from "lucide-react";
+import { ArrowUpDown, BellOff, Building2, Search, Edit2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SortConfig } from "../hooks/use-contact-filters";
 
@@ -143,12 +143,35 @@ export function ContactTable({
                                                 {contact.first_name[0]}
                                                 {contact.last_name?.[0]}
                                             </div>
-                                            <span
-                                                className="font-medium text-zinc-900 dark:text-white cursor-pointer hover:underline"
-                                                onClick={() => onEditContact(contact)}
-                                            >
-                                                {contact.first_name} {contact.last_name}
-                                            </span>
+                                            <div className="flex flex-col">
+                                                <span
+                                                    className="font-medium text-zinc-900 dark:text-white cursor-pointer hover:underline"
+                                                    onClick={() => onEditContact(contact)}
+                                                >
+                                                    {contact.first_name} {contact.last_name}
+                                                </span>
+                                                <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                                    {contact.company_name && (
+                                                        <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                                            <Building2 className="w-3 h-3" /> {contact.company_name}
+                                                        </span>
+                                                    )}
+                                                    {(contact.dnd_all || contact.dnd_sms || contact.dnd_email || contact.dnd_call) && (
+                                                        <Badge variant="outline" className="text-[10px] h-4 px-1.5 gap-0.5 border-red-200 text-red-600 dark:border-red-900/50 dark:text-red-400">
+                                                            <BellOff className="w-2.5 h-2.5" />
+                                                            {contact.dnd_all
+                                                                ? "DND All"
+                                                                : [
+                                                                      contact.dnd_sms ? "SMS" : null,
+                                                                      contact.dnd_email ? "Email" : null,
+                                                                      contact.dnd_call ? "Call" : null,
+                                                                  ]
+                                                                      .filter(Boolean)
+                                                                      .join("/")}
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                            </div>
                                         </div>
                                     </td>
                                     <td className="px-6 py-4">

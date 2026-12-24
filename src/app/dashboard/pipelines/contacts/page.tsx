@@ -8,6 +8,8 @@ interface ContactsPageProps {
         q?: string;
         tag?: string;
         source?: string;
+        companyId?: string;
+        dnd?: "any" | "sms" | "email" | "call" | "all" | "none";
         page?: string;
         limit?: string;
         sortBy?: "name" | "email" | "source" | "created_at";
@@ -30,6 +32,12 @@ export default async function PipelinesContactsPage({ searchParams }: ContactsPa
         : undefined;
     const tag = typeof params?.tag === "string" ? params.tag : undefined;
     const source = typeof params?.source === "string" ? params.source : undefined;
+    const companyId = typeof params?.companyId === "string" ? params.companyId : undefined;
+    const validDnd = ["any", "sms", "email", "call", "all", "none"] as const;
+    type DndFilter = (typeof validDnd)[number];
+    const dnd = typeof params?.dnd === "string" && (validDnd as readonly string[]).includes(params.dnd)
+        ? (params.dnd as DndFilter)
+        : undefined;
     const pageNum = params?.page ? parseInt(params.page, 10) : 1;
     const limitNum = params?.limit ? parseInt(params.limit, 10) : 25;
     const sortBy = params?.sortBy;
@@ -39,6 +47,8 @@ export default async function PipelinesContactsPage({ searchParams }: ContactsPa
         search,
         tag,
         source,
+        companyId,
+        dnd,
         page: isNaN(pageNum) ? 1 : pageNum,
         limit: isNaN(limitNum) ? 25 : limitNum,
         sortBy,

@@ -3,10 +3,31 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, X, TrendingUp, DollarSign, ExternalLink } from "lucide-react";
+import { format } from "date-fns";
+import {
+    Loader2,
+    X,
+    TrendingUp,
+    ExternalLink,
+    CheckCircle2,
+    Circle,
+    Plus,
+    BellOff,
+} from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { getContactOpportunities } from "@/app/dashboard/pipelines/actions";
+import { listCompanyOptions } from "@/app/dashboard/pipelines/companies/actions";
+import {
+    listCustomFieldDefs,
+    getCustomFieldValues,
+    saveCustomFieldValues,
+} from "@/app/dashboard/settings/custom-fields/actions";
+import {
+    listTasks,
+    createTask,
+    toggleTaskStatus,
+} from "@/app/dashboard/tasks/actions";
 import {
     Sheet,
     SheetContent,
@@ -16,13 +37,17 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Contact } from "@/types/contact";
+import type { CustomFieldDef, TaskItem } from "@/types/crm";
 import { contactSchema, ContactFormData } from "@/lib/validations/contact";
 import { createContact, updateContact } from "../actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { ContactTimeline } from "./contact-timeline";
+import { CustomFieldsSection } from "@/components/crm/custom-fields-section";
 import {
     Select,
     SelectContent,
@@ -45,6 +70,15 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
     const [deals, setDeals] = useState<any[]>([]);
     const [isLoadingDeals, setIsLoadingDeals] = useState(false);
 
+    const [companies, setCompanies] = useState<Array<{ id: string; name: string }>>([]);
+    const [customFieldDefs, setCustomFieldDefs] = useState<CustomFieldDef[]>([]);
+    const [customFieldVals, setCustomFieldVals] = useState<Record<string, string>>({});
+
+    const [contactTasks, setContactTasks] = useState<TaskItem[]>([]);
+    const [isLoadingTasks, setIsLoadingTasks] = useState(false);
+    const [newTaskTitle, setNewTaskTitle] = useState("");
+    const [creatingTask, setCreatingTask] = useState(false);
+
     const form = useForm<ContactFormData>({
         resolver: zodResolver(contactSchema),
         defaultValues: {
@@ -54,31 +88,74 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
             phone: "",
             source: "manual",
             tags: [],
+            companyId: null,
+            dateOfBirth: "",
+            dndSms: false,
+            dndEmail: false,
+            dndCall: false,
+            dndAll: false,
+            notes: "",
         },
     });
 
+    // Load companies & contact custom field definitions once per open
+    useEffect(() => {
+        if (!isOpen) return;
+        listCompanyOptions()
+            .then((res) => {
+                if (res.success && res.data) setCompanies(res.data);
+            })
+            .catch(() => {});
+
+        listCustomFieldDefs("contact")
+            .then((res) => {
+                if (res.success && res.data) setCustomFieldDefs(res.data);
+            })
+            .catch(() => {});
+    }, [isOpen]);
+
     // Reset form when contact changes or sheet opens
     useEffect(() => {
-        if (isOpen) {
-            if (contact) {
-                form.reset({
-                    firstName: contact.first_name,
-                    lastName: contact.last_name || "",
-                    email: contact.email || "",
-                    phone: contact.phone || "",
-                    source: contact.source || "manual",
-                    tags: contact.tags || [],
-                });
-            } else {
-                form.reset({
-                    firstName: "",
-                    lastName: "",
-                    email: "",
-                    phone: "",
-                    source: "manual",
-                    tags: [],
-                });
-            }
+        if (!isOpen) return;
+        if (contact) {
+            form.reset({
+                firstName: contact.first_name,
+                lastName: contact.last_name || "",
+                email: contact.email || "",
+                phone: contact.phone || "",
+                source: contact.source || "manual",
+                tags: contact.tags || [],
+                companyId: contact.company_id || null,
+                dateOfBirth: contact.date_of_birth || "",
+                dndSms: Boolean(contact.dnd_sms),
+                dndEmail: Boolean(contact.dnd_email),
+                dndCall: Boolean(contact.dnd_call),
+                dndAll: Boolean(contact.dnd_all),
+                notes: contact.notes || "",
+            });
+            getCustomFieldValues("contact", contact.id)
+                .then((res) => {
+                    if (res.success && res.data) setCustomFieldVals(res.data);
+                    else setCustomFieldVals({});
+                })
+                .catch(() => setCustomFieldVals({}));
+        } else {
+            form.reset({
+                firstName: "",
+                lastName: "",
+                email: "",
+                phone: "",
+                source: "manual",
+                tags: [],
+                companyId: null,
+                dateOfBirth: "",
+                dndSms: false,
+                dndEmail: false,
+                dndCall: false,
+                dndAll: false,
+                notes: "",
+            });
+            setCustomFieldVals({});
         }
     }, [contact, isOpen, form]);
 
@@ -87,18 +164,21 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
             setIsLoadingDeals(true);
             getContactOpportunities(contact.id)
                 .then((res) => {
-                    if (res.success && res.data) {
-                        setDeals(res.data);
-                    }
+                    if (res.success && res.data) setDeals(res.data);
                 })
-                .catch(() => {
-                    setDeals([]);
+                .catch(() => setDeals([]))
+                .finally(() => setIsLoadingDeals(false));
+
+            setIsLoadingTasks(true);
+            listTasks({ contactId: contact.id })
+                .then((res) => {
+                    if (res.success && res.data) setContactTasks(res.data);
                 })
-                .finally(() => {
-                    setIsLoadingDeals(false);
-                });
+                .catch(() => setContactTasks([]))
+                .finally(() => setIsLoadingTasks(false));
         } else {
             setDeals([]);
+            setContactTasks([]);
         }
     }, [isOpen, contact?.id]);
 
@@ -121,10 +201,41 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
         );
     };
 
+    const handleCreateQuickTask = async () => {
+        if (!contact?.id || !newTaskTitle.trim()) return;
+        setCreatingTask(true);
+        try {
+            const res = await createTask({
+                title: newTaskTitle.trim(),
+                contactId: contact.id,
+                priority: "medium",
+                status: "pending",
+            });
+            if (res.success && res.data) {
+                setContactTasks((prev) => [res.data, ...prev]);
+                setNewTaskTitle("");
+                toast.success("Task added");
+            } else if (!res.success) {
+                toast.error(res.error || "Failed to add task");
+            }
+        } finally {
+            setCreatingTask(false);
+        }
+    };
+
+    const handleToggleTask = async (task: TaskItem) => {
+        const nextStatus = task.status === "completed" ? "pending" : "completed";
+        const res = await toggleTaskStatus(task.id, nextStatus);
+        if (res.success && res.data) {
+            setContactTasks((prev) => prev.map((t) => (t.id === task.id ? res.data : t)));
+        } else if (!res.success) {
+            toast.error(res.error || "Failed to update task");
+        }
+    };
+
     const onSubmit = async (data: ContactFormData) => {
         setIsLoading(true);
         try {
-            // Transform form data to match API expectations
             const payload = {
                 first_name: data.firstName,
                 last_name: data.lastName || null,
@@ -132,27 +243,40 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
                 phone: data.phone || null,
                 source: data.source || null,
                 tags: data.tags || [],
+                company_id: data.companyId || null,
+                date_of_birth: data.dateOfBirth || null,
+                dnd_sms: Boolean(data.dndSms),
+                dnd_email: Boolean(data.dndEmail),
+                dnd_call: Boolean(data.dndCall),
+                dnd_all: Boolean(data.dndAll),
+                notes: data.notes ?? null,
             };
 
+            let savedId: string | undefined;
             if (contact) {
                 const result = await updateContact(contact.id, payload);
-                if (result.success) {
-                    toast.success("Contact updated");
-                    if (onSuccess) onSuccess();
-                    onClose();
-                } else {
+                if (!result.success) {
                     toast.error(result.error || "Failed to update contact");
+                    return;
                 }
+                savedId = contact.id;
+                toast.success("Contact updated");
             } else {
                 const result = await createContact(payload);
-                if (result.success) {
-                    toast.success("Contact created");
-                    if (onSuccess) onSuccess();
-                    onClose();
-                } else {
+                if (!result.success) {
                     toast.error(result.error || "Failed to create contact");
+                    return;
                 }
+                savedId = result.data.id;
+                toast.success("Contact created");
             }
+
+            if (savedId && customFieldDefs.length > 0 && Object.keys(customFieldVals).length > 0) {
+                await saveCustomFieldValues("contact", savedId, customFieldVals).catch(() => {});
+            }
+
+            if (onSuccess) onSuccess();
+            onClose();
         } catch (error) {
             console.error(error);
             toast.error("An unexpected error occurred");
@@ -161,25 +285,35 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
         }
     };
 
+    const dndAll = Boolean(form.watch("dndAll"));
+
     return (
         <Sheet open={isOpen} onOpenChange={onClose}>
-            <SheetContent className="w-[400px] sm:w-[540px] flex flex-col h-full bg-white dark:bg-zinc-950 border-l border-zinc-200 dark:border-zinc-800 p-0 gap-0">
+            <SheetContent className="w-[400px] sm:w-[560px] flex flex-col h-full bg-white dark:bg-zinc-950 border-l border-zinc-200 dark:border-zinc-800 p-0 gap-0">
                 <Tabs defaultValue="profile" className="flex flex-col h-full w-full">
-
                     {/* Header Section */}
                     <div className="px-6 py-6 border-b border-zinc-200 dark:border-zinc-800">
                         <SheetHeader className="mb-4 space-y-1">
                             <SheetTitle className="text-xl font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
                                 {contact ? "Edit Contact" : "Create Contact"}
-                                {contact && <Badge variant="secondary" className="font-normal text-xs">{contact.source || "manual"}</Badge>}
+                                {contact && (
+                                    <Badge variant="secondary" className="font-normal text-xs">
+                                        {contact.source || "manual"}
+                                    </Badge>
+                                )}
                             </SheetTitle>
                             <SheetDescription className="text-zinc-500 dark:text-zinc-400">
-                                {contact ? "Manage contact details and view activity history." : "Add a new contact to your CRM."}
+                                {contact
+                                    ? "Manage contact details, DND preferences, tasks, and activity history."
+                                    : "Add a new contact to your CRM."}
                             </SheetDescription>
                         </SheetHeader>
 
-                        <TabsList className="grid w-full grid-cols-3">
+                        <TabsList className="grid w-full grid-cols-4">
                             <TabsTrigger value="profile">Profile</TabsTrigger>
+                            <TabsTrigger value="tasks" disabled={!contact}>
+                                Tasks{contactTasks.filter((t) => t.status !== "completed").length > 0 ? ` (${contactTasks.filter((t) => t.status !== "completed").length})` : ""}
+                            </TabsTrigger>
                             <TabsTrigger value="deals" disabled={!contact}>Deals</TabsTrigger>
                             <TabsTrigger value="history" disabled={!contact}>History</TabsTrigger>
                         </TabsList>
@@ -188,7 +322,7 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
                     {/* Content Section - Scrollable */}
                     <div className="flex-1 overflow-y-auto px-6 py-4">
                         <TabsContent value="profile" className="h-full mt-0 focus-visible:outline-none">
-                            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
                                 {/* Name Fields */}
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="space-y-2">
@@ -215,42 +349,78 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
                                 </div>
 
                                 {/* Contact Info */}
-                                <div className="space-y-2">
-                                    <Label htmlFor="email">Email</Label>
-                                    <Input
-                                        id="email"
-                                        type="email"
-                                        placeholder="jane@example.com"
-                                        {...form.register("email")}
-                                    />
-                                    {form.formState.errors.email && (
-                                        <p className="text-sm text-red-500">
-                                            {form.formState.errors.email.message}
-                                        </p>
-                                    )}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div className="space-y-2">
+                                        <Label htmlFor="email">Email</Label>
+                                        <Input
+                                            id="email"
+                                            type="email"
+                                            placeholder="jane@example.com"
+                                            {...form.register("email")}
+                                        />
+                                        {form.formState.errors.email && (
+                                            <p className="text-sm text-red-500">
+                                                {form.formState.errors.email.message}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <Label htmlFor="phone">Phone</Label>
+                                        <Input
+                                            id="phone"
+                                            type="tel"
+                                            placeholder="+15550000000"
+                                            {...form.register("phone")}
+                                        />
+                                        {form.formState.errors.phone && (
+                                            <p className="text-sm text-red-500">
+                                                {form.formState.errors.phone.message}
+                                            </p>
+                                        )}
+                                    </div>
                                 </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="phone">Phone</Label>
-                                    <Input
-                                        id="phone"
-                                        type="tel"
-                                        placeholder="+1 555 000 0000"
-                                        {...form.register("phone")}
-                                    />
-                                    {form.formState.errors.phone && (
-                                        <p className="text-sm text-red-500">
-                                            {form.formState.errors.phone.message}
-                                        </p>
-                                    )}
+                                {/* Company & Birthday */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div className="space-y-2">
+                                        <Label>Company</Label>
+                                        <Select
+                                            value={form.watch("companyId") || "none"}
+                                            onValueChange={(val) =>
+                                                form.setValue("companyId", val === "none" ? null : val)
+                                            }
+                                        >
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="No company" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="none">No company</SelectItem>
+                                                {companies.map((c) => (
+                                                    <SelectItem key={c.id} value={c.id}>
+                                                        {c.name}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <Label htmlFor="dateOfBirth">Date of Birth</Label>
+                                        <Input
+                                            id="dateOfBirth"
+                                            type="date"
+                                            {...form.register("dateOfBirth")}
+                                        />
+                                    </div>
                                 </div>
 
-                                {/* Source & Tags */}
+                                {/* Source */}
                                 <div className="space-y-2">
                                     <Label>Source</Label>
                                     <Select
                                         onValueChange={(val) => form.setValue("source", val)}
-                                        defaultValue={form.getValues("source") || "manual"}
+                                        value={form.watch("source") || "manual"}
                                     >
                                         <SelectTrigger>
                                             <SelectValue placeholder="Select source" />
@@ -265,6 +435,7 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
                                     </Select>
                                 </div>
 
+                                {/* Tags */}
                                 <div className="space-y-2">
                                     <Label>Tags</Label>
                                     <div className="flex flex-wrap gap-2 mb-2">
@@ -286,6 +457,75 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
                                     />
                                 </div>
 
+                                {/* Notes */}
+                                <div className="space-y-2">
+                                    <Label htmlFor="notes">Notes</Label>
+                                    <Textarea
+                                        id="notes"
+                                        placeholder="Context or preferences for this contact..."
+                                        className="min-h-[72px]"
+                                        {...form.register("notes")}
+                                    />
+                                </div>
+
+                                {/* Per-Channel DND */}
+                                <div className="space-y-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+                                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                                        <BellOff className="w-3.5 h-3.5" />
+                                        Do Not Disturb (DND)
+                                    </div>
+                                    <div className="space-y-2.5 rounded-xl border border-zinc-200/80 dark:border-white/[0.08] p-3.5 bg-zinc-50/50 dark:bg-white/[0.02]">
+                                        <div className="flex items-center justify-between">
+                                            <Label htmlFor="dnd-all" className="text-sm font-medium">
+                                                Block All Channels
+                                            </Label>
+                                            <Switch
+                                                id="dnd-all"
+                                                checked={dndAll}
+                                                onCheckedChange={(checked) => form.setValue("dndAll", checked)}
+                                            />
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-3 pt-2 border-t border-zinc-200/60 dark:border-white/[0.06]">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <Label htmlFor="dnd-sms" className="text-xs">SMS</Label>
+                                                <Switch
+                                                    id="dnd-sms"
+                                                    disabled={dndAll}
+                                                    checked={dndAll || Boolean(form.watch("dndSms"))}
+                                                    onCheckedChange={(checked) => form.setValue("dndSms", checked)}
+                                                />
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <Label htmlFor="dnd-email" className="text-xs">Email</Label>
+                                                <Switch
+                                                    id="dnd-email"
+                                                    disabled={dndAll}
+                                                    checked={dndAll || Boolean(form.watch("dndEmail"))}
+                                                    onCheckedChange={(checked) => form.setValue("dndEmail", checked)}
+                                                />
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <Label htmlFor="dnd-call" className="text-xs">Calls</Label>
+                                                <Switch
+                                                    id="dnd-call"
+                                                    disabled={dndAll}
+                                                    checked={dndAll || Boolean(form.watch("dndCall"))}
+                                                    onCheckedChange={(checked) => form.setValue("dndCall", checked)}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Dynamic Custom Fields */}
+                                <CustomFieldsSection
+                                    definitions={customFieldDefs}
+                                    values={customFieldVals}
+                                    onChange={(fieldDefId, value) =>
+                                        setCustomFieldVals((prev) => ({ ...prev, [fieldDefId]: value }))
+                                    }
+                                />
+
                                 {/* Actions Footer */}
                                 <div className="flex justify-end gap-3 pt-6 mt-4 border-t border-zinc-100 dark:border-zinc-800">
                                     <Button variant="outline" type="button" onClick={onClose}>
@@ -297,6 +537,92 @@ export function ContactSheet({ isOpen, onClose, contact, onSuccess }: ContactShe
                                     </Button>
                                 </div>
                             </form>
+                        </TabsContent>
+
+                        <TabsContent value="tasks" className="h-full mt-0 focus-visible:outline-none">
+                            {contact ? (
+                                <div className="space-y-4">
+                                    <div className="flex items-center gap-2">
+                                        <Input
+                                            placeholder="Add a follow-up task..."
+                                            value={newTaskTitle}
+                                            onChange={(e) => setNewTaskTitle(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                    e.preventDefault();
+                                                    handleCreateQuickTask();
+                                                }
+                                            }}
+                                        />
+                                        <Button
+                                            size="sm"
+                                            onClick={handleCreateQuickTask}
+                                            disabled={creatingTask || !newTaskTitle.trim()}
+                                            className="shrink-0 gap-1"
+                                        >
+                                            {creatingTask ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                                            Add
+                                        </Button>
+                                    </div>
+
+                                    {isLoadingTasks ? (
+                                        <div className="flex justify-center py-10">
+                                            <Loader2 className="w-5 h-5 animate-spin text-zinc-400" />
+                                        </div>
+                                    ) : contactTasks.length === 0 ? (
+                                        <div className="text-center py-10 text-xs text-zinc-500 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
+                                            No tasks linked to this contact yet.
+                                        </div>
+                                    ) : (
+                                        <ul className="space-y-2">
+                                            {contactTasks.map((t) => {
+                                                const done = t.status === "completed";
+                                                return (
+                                                    <li
+                                                        key={t.id}
+                                                        className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-start gap-2.5"
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleToggleTask(t)}
+                                                            className="mt-0.5 text-zinc-400 hover:text-primary"
+                                                        >
+                                                            {done ? (
+                                                                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                                                            ) : (
+                                                                <Circle className="w-4 h-4" />
+                                                            )}
+                                                        </button>
+                                                        <div className="flex-1 min-w-0">
+                                                            <div className={cn("text-sm font-medium", done && "line-through text-zinc-400")}>
+                                                                {t.title}
+                                                            </div>
+                                                            <div className="text-[11px] text-zinc-500 mt-0.5 flex items-center gap-2">
+                                                                <span className="capitalize">{t.priority}</span>
+                                                                {t.due_date && (
+                                                                    <span>Due {format(new Date(t.due_date), "MMM d")}</span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    )}
+
+                                    <div className="pt-2 text-right">
+                                        <Link
+                                            href="/dashboard/tasks"
+                                            onClick={onClose}
+                                            className="text-xs font-semibold text-brand-600 hover:underline inline-flex items-center gap-1"
+                                        >
+                                            Open All Tasks <ExternalLink className="w-3 h-3" />
+                                        </Link>
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className="text-sm text-zinc-500">Save the contact first to manage tasks.</p>
+                            )}
                         </TabsContent>
 
                         <TabsContent value="deals" className="h-full mt-0 focus-visible:outline-none">

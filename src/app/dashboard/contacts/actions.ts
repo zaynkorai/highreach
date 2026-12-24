@@ -129,3 +129,22 @@ export async function deleteContactView(id: string) {
         return { success: true };
     });
 }
+
+export async function findDuplicateContacts() {
+    return await withPermission("contacts.read", async (session) => {
+        return await ContactService.findDuplicates(session.tenantId);
+    });
+}
+
+export async function mergeContacts(primaryId: string, secondaryId: string) {
+    return await withPermission("contacts.write", async (session) => {
+        const merged = await ContactService.mergeContacts(
+            session.tenantId,
+            session.user.id,
+            primaryId,
+            secondaryId
+        );
+        revalidateContacts();
+        return merged;
+    });
+}
