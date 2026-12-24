@@ -22,6 +22,9 @@ import {
     Brain,
     Columns3,
     ChevronRight,
+    CheckSquare,
+    Building2,
+    Search,
 } from "lucide-react";
 
 interface SubNavItem {
@@ -55,8 +58,10 @@ const navGroups: NavGroup[] = [
                 subItems: [
                     { href: "/dashboard/pipelines", icon: Columns3, label: "Board" },
                     { href: "/dashboard/pipelines/contacts", icon: Users, label: "Contacts" },
+                    { href: "/dashboard/pipelines/companies", icon: Building2, label: "Companies" },
                 ],
             },
+            { href: "/dashboard/tasks", icon: CheckSquare, label: "Tasks" },
         ],
     },
     {
@@ -262,6 +267,26 @@ export function DashboardSidebar() {
                         aria-label="Close sidebar"
                     >
                         <X className="w-5 h-5" />
+                    </button>
+                </div>
+
+                {/* Quick Search Trigger */}
+                <div className="px-3 pt-3">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            window.dispatchEvent(new Event("highreach:open-search"));
+                            setSidebarOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-zinc-200/80 dark:border-white/[0.08] bg-white/60 dark:bg-zinc-900/60 text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-white dark:hover:bg-zinc-900 transition-colors"
+                    >
+                        <span className="flex items-center gap-2">
+                            <Search className="w-3.5 h-3.5" />
+                            <span>Search...</span>
+                        </span>
+                        <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/80 dark:border-white/10">
+                            ⌘K
+                        </kbd>
                     </button>
                 </div>
 
