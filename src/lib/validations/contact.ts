@@ -11,6 +11,18 @@ export const contactSchema = z.object({
         .or(z.literal("")),
     tags: z.array(z.string()).optional(),
     source: z.string().optional(),
+    companyId: z.string().uuid().nullable().optional().or(z.literal("")),
+    dateOfBirth: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
+        .nullable()
+        .optional()
+        .or(z.literal("")),
+    dndSms: z.boolean().optional(),
+    dndEmail: z.boolean().optional(),
+    dndCall: z.boolean().optional(),
+    dndAll: z.boolean().optional(),
+    notes: z.string().nullable().optional(),
 });
 
 export type ContactFormData = z.infer<typeof contactSchema>;

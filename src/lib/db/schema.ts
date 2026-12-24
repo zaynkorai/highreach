@@ -123,14 +123,40 @@ export const invitations = pgTable("invitations", {
     index("idx_invitations_email").on(table.email),
 ]);
 
+// ── Companies (B2B Accounts) ──────────────────────────────────
+export const companies = pgTable("companies", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    name: text("name").notNull(),
+    domain: text("domain"),
+    website: text("website"),
+    industry: text("industry"),
+    phone: text("phone"),
+    email: text("email"),
+    address: text("address"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    index("idx_companies_tenant").on(table.tenantId),
+    index("idx_companies_domain").on(table.tenantId, table.domain),
+]);
+
 // ── Contacts ──────────────────────────────────────────────────
 export const contacts = pgTable("contacts", {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    companyId: uuid("company_id").references(() => companies.id, { onDelete: "set null" }),
     firstName: text("first_name").notNull(),
     lastName: text("last_name"),
     email: text("email"),
     phone: text("phone"),
+    dateOfBirth: date("date_of_birth"),
+    dndSms: boolean("dnd_sms").default(false).notNull(),
+    dndEmail: boolean("dnd_email").default(false).notNull(),
+    dndCall: boolean("dnd_call").default(false).notNull(),
+    dndAll: boolean("dnd_all").default(false).notNull(),
+    dndSettings: jsonb("dnd_settings").default({}),
     tags: text("tags").array().default(sql`'{}'`),
     source: text("source"),
     notes: text("notes"),
@@ -138,6 +164,10 @@ export const contacts = pgTable("contacts", {
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
     index("idx_contacts_tenant").on(table.tenantId),
+    index("idx_contacts_company").on(table.companyId),
+    index("idx_contacts_tenant_email").on(table.tenantId, table.email),
+    index("idx_contacts_tenant_phone").on(table.tenantId, table.phone),
+    index("idx_contacts_dob").on(table.dateOfBirth),
 ]);
 
 // ── Contact Activities ────────────────────────────────────────
@@ -532,5 +562,70 @@ export type AgentConfig = typeof agentConfigs.$inferSelect;
 export type NewAgentConfig = typeof agentConfigs.$inferInsert;
 export type AgentRun = typeof agentRuns.$inferSelect;
 export type NewAgentRun = typeof agentRuns.$inferInsert;
+
+// ── Tasks ─────────────────────────────────────────────────────
+export const tasks = pgTable("tasks", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    opportunityId: uuid("opportunity_id").references(() => opportunities.id, { onDelete: "set null" }),
+    assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    status: text("status").default("pending").notNull(), // 'pending' | 'in_progress' | 'completed'
+    priority: text("priority").default("medium").notNull(), // 'low' | 'medium' | 'high'
+    dueDate: timestamp("due_date", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    index("idx_tasks_tenant").on(table.tenantId),
+    index("idx_tasks_tenant_status").on(table.tenantId, table.status),
+    index("idx_tasks_tenant_assigned").on(table.tenantId, table.assignedTo),
+    index("idx_tasks_contact").on(table.contactId),
+    index("idx_tasks_due_date").on(table.tenantId, table.dueDate),
+]);
+
+// ── Custom Fields ─────────────────────────────────────────────
+export const customFieldDefinitions = pgTable("custom_field_definitions", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    entityType: text("entity_type").notNull(), // 'contact' | 'opportunity'
+    fieldKey: text("field_key").notNull(),
+    label: text("label").notNull(),
+    fieldType: text("field_type").notNull(), // 'text' | 'number' | 'date' | 'boolean' | 'select' | 'textarea'
+    options: jsonb("options").default([]).notNull(),
+    isRequired: boolean("is_required").default(false).notNull(),
+    orderIndex: integer("order_index").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    uniqueIndex("uniq_custom_field_def").on(table.tenantId, table.entityType, table.fieldKey),
+    index("idx_custom_field_defs_tenant_entity").on(table.tenantId, table.entityType),
+]);
+
+export const customFieldValues = pgTable("custom_field_values", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    fieldDefinitionId: uuid("field_definition_id").references(() => customFieldDefinitions.id, { onDelete: "cascade" }).notNull(),
+    entityType: text("entity_type").notNull(), // 'contact' | 'opportunity'
+    entityId: uuid("entity_id").notNull(),
+    value: text("value"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    uniqueIndex("uniq_custom_field_val").on(table.fieldDefinitionId, table.entityId),
+    index("idx_custom_field_vals_entity").on(table.tenantId, table.entityType, table.entityId),
+]);
+
+export type Company = typeof companies.$inferSelect;
+export type NewCompany = typeof companies.$inferInsert;
+export type Task = typeof tasks.$inferSelect;
+export type NewTask = typeof tasks.$inferInsert;
+export type CustomFieldDefinition = typeof customFieldDefinitions.$inferSelect;
+export type NewCustomFieldDefinition = typeof customFieldDefinitions.$inferInsert;
+export type CustomFieldValue = typeof customFieldValues.$inferSelect;
+export type NewCustomFieldValue = typeof customFieldValues.$inferInsert;
 
 
