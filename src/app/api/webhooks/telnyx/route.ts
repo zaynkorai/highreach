@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { inngest } from "@/lib/inngest/client";
-import { db, tenants, contacts, conversations, messages, contactActivities } from "@/lib/db";
+import { db, tenants, contacts, conversations, messages, contactActivities, calls, ivrRoutes, voicemailDrops, usageLogs } from "@/lib/db";
 import { eq, and, or, sql } from "drizzle-orm";
 import {
     verifyTelnyxWebhookSignature,
@@ -9,6 +9,99 @@ import {
     OPT_IN_KEYWORDS,
     SMS_OPT_OUT_TAG,
 } from "@/lib/telnyx";
+import { decodeClientState } from "@/lib/telephony/voice-ai";
+import { resolveDtmfOption, resolveIvrEntry, type IvrRouteConfig } from "@/lib/telephony/ivr";
+import {
+    answerCall,
+    dropVoicemailOnCall,
+    gatherDtmfWithSpeak,
+    hangupCall,
+    speakOnCall,
+    startAiVoiceSession,
+    transferCall,
+} from "@/lib/telephony/telnyx-voice";
+import { TelephonyService } from "@/lib/services/telephony.service";
+import type { IvrMenuOption, RingGroupMember, RingStrategy } from "@/types/telephony";
+
+async function findTenantByPhone(phone: string | undefined) {
+    if (!phone) return null;
+    const [tenant] = await db
+        .select({ id: tenants.id, name: tenants.name })
+        .from(tenants)
+        .where(
+            or(
+                eq(tenants.phoneNumber, phone),
+                eq(tenants.phoneNumber, phone.replace(/^\+1/, ""))
+            )
+        )
+        .limit(1);
+    return tenant || null;
+}
+
+function toIvrConfig(row: typeof ivrRoutes.$inferSelect): IvrRouteConfig {
+    return {
+        id: row.id,
+        name: row.name,
+        greetingText: row.greetingText,
+        greetingAudioUrl: row.greetingAudioUrl,
+        timeoutSeconds: row.timeoutSeconds,
+        menuOptions: Array.isArray(row.menuOptions) ? (row.menuOptions as IvrMenuOption[]) : [],
+        ringGroupMembers: Array.isArray(row.ringGroupMembers) ? (row.ringGroupMembers as RingGroupMember[]) : [],
+        ringStrategy: (row.ringStrategy || "simultaneous") as RingStrategy,
+        fallbackAction: (row.fallbackAction || "voicemail") as IvrRouteConfig["fallbackAction"],
+        fallbackTarget: row.fallbackTarget,
+        businessHoursOnly: row.businessHoursOnly,
+        businessHours: (row.businessHours || {}) as IvrRouteConfig["businessHours"],
+        afterHoursAction: (row.afterHoursAction || "voicemail") as IvrRouteConfig["afterHoursAction"],
+        afterHoursTarget: row.afterHoursTarget,
+        isActive: row.isActive,
+    };
+}
+
+async function executeIvrResolution(params: {
+    resolution: ReturnType<typeof resolveIvrEntry>;
+    callControlId: string;
+    callId: string;
+    tenantId: string;
+}) {
+    const { resolution, callControlId, callId, tenantId } = params;
+    switch (resolution.action) {
+        case "forward":
+            if (resolution.target) {
+                await transferCall(callControlId, resolution.target).catch(() => {});
+            }
+            break;
+        case "ring_group": {
+            const first = resolution.ringTargets?.[0];
+            if (first?.phone) {
+                await transferCall(callControlId, first.phone).catch(() => {});
+            }
+            break;
+        }
+        case "ai_voice": {
+            const voiceConfig = await TelephonyService.getVoiceConfig(tenantId);
+            await db
+                .update(calls)
+                .set({ handledBy: "ai", updatedAt: new Date() })
+                .where(eq(calls.id, callId));
+            await startAiVoiceSession({ callControlId, config: voiceConfig, callId, tenantId }).catch(() => {});
+            break;
+        }
+        case "voicemail":
+            await db
+                .update(calls)
+                .set({ handledBy: "voicemail", status: "voicemail", updatedAt: new Date() })
+                .where(eq(calls.id, callId));
+            await speakOnCall(
+                callControlId,
+                "Please leave your name, number, and a brief message after the tone. We will return your call shortly."
+            ).catch(() => {});
+            break;
+        case "hangup":
+            await hangupCall(callControlId).catch(() => {});
+            break;
+    }
+}
 
 interface TelnyxMediaItem {
     url?: string;
@@ -258,28 +351,312 @@ export async function POST(req: Request) {
             return NextResponse.json({ success: true, delivery_status: deliveryStatus });
         }
 
-        // 3. Handle Missed Calls
+        // 3. Handle Call Lifecycle Events
+        if (event_type === "call.initiated") {
+            const { to, from, direction, call_control_id, call_leg_id, call_session_id, client_state } = payload;
+            const state = decodeClientState<{ tenant_id?: string; contact_id?: string; voicemail_drop_id?: string }>(client_state);
+            const lookupPhone = direction === "incoming" ? to : from;
+            const tenant = state?.tenant_id
+                ? { id: state.tenant_id, name: "" }
+                : await findTenantByPhone(lookupPhone);
+
+            if (!tenant) {
+                return NextResponse.json({ message: "No tenant found for call" }, { status: 200 });
+            }
+
+            const [existing] = call_control_id
+                ? await db.select({ id: calls.id }).from(calls).where(eq(calls.callControlId, call_control_id)).limit(1)
+                : [];
+
+            if (!existing) {
+                let contactId: string | null = state?.contact_id || null;
+                if (!contactId && from && direction === "incoming") {
+                    const [c] = await db
+                        .select({ id: contacts.id })
+                        .from(contacts)
+                        .where(and(eq(contacts.phone, from), eq(contacts.tenantId, tenant.id)))
+                        .limit(1);
+                    contactId = c?.id || null;
+                }
+
+                const [inserted] = await db
+                    .insert(calls)
+                    .values({
+                        tenantId: tenant.id,
+                        contactId,
+                        direction: direction === "incoming" ? "inbound" : "outbound",
+                        fromNumber: from || "unknown",
+                        toNumber: to || "unknown",
+                        status: "ringing",
+                        callControlId: call_control_id || null,
+                        callLegId: call_leg_id || null,
+                        callSessionId: call_session_id || null,
+                        voicemailDropId: state?.voicemail_drop_id || null,
+                        handledBy: "human",
+                    })
+                    .returning({ id: calls.id });
+
+                if (direction === "incoming" && call_control_id && inserted) {
+                    const [ivr] = await db
+                        .select()
+                        .from(ivrRoutes)
+                        .where(and(eq(ivrRoutes.tenantId, tenant.id), eq(ivrRoutes.isActive, true)))
+                        .limit(1);
+                    const voiceConfig = await TelephonyService.getVoiceConfig(tenant.id);
+                    if (ivr || voiceConfig.is_enabled) {
+                        await answerCall(call_control_id, {
+                            tenant_id: tenant.id,
+                            call_id: inserted.id,
+                            ivr_route_id: ivr?.id || null,
+                        }).catch(() => {});
+                    }
+                }
+            }
+
+            return NextResponse.json({ success: true });
+        }
+
+        if (event_type === "call.answered") {
+            const { call_control_id, direction, client_state } = payload;
+            const state = decodeClientState<{ tenant_id?: string; call_id?: string; ivr_route_id?: string; mode?: string }>(client_state);
+
+            if (call_control_id) {
+                const [callRow] = await db
+                    .update(calls)
+                    .set({ status: "answered", answeredAt: new Date(), updatedAt: new Date() })
+                    .where(eq(calls.callControlId, call_control_id))
+                    .returning();
+
+                if (callRow && direction === "incoming" && !state?.mode) {
+                    const [ivr] = state?.ivr_route_id
+                        ? await db
+                              .select()
+                              .from(ivrRoutes)
+                              .where(and(eq(ivrRoutes.id, state.ivr_route_id), eq(ivrRoutes.tenantId, callRow.tenantId)))
+                              .limit(1)
+                        : [];
+
+                    if (ivr) {
+                        const ivrConfig = toIvrConfig(ivr);
+                        const resolution = resolveIvrEntry(ivrConfig);
+                        await db
+                            .update(calls)
+                            .set({ handledBy: resolution.action === "ai_voice" ? "ai" : "ivr", updatedAt: new Date() })
+                            .where(eq(calls.id, callRow.id));
+
+                        if (resolution.action === "gather") {
+                            await gatherDtmfWithSpeak({
+                                callControlId: call_control_id,
+                                greetingText: ivrConfig.greetingText,
+                                timeoutSeconds: ivrConfig.timeoutSeconds,
+                                menuOptions: ivrConfig.menuOptions,
+                                clientState: {
+                                    tenant_id: callRow.tenantId,
+                                    call_id: callRow.id,
+                                    ivr_route_id: ivr.id,
+                                    mode: "ivr_gather",
+                                },
+                            }).catch(() => {});
+                        } else {
+                            await executeIvrResolution({
+                                resolution,
+                                callControlId: call_control_id,
+                                callId: callRow.id,
+                                tenantId: callRow.tenantId,
+                            });
+                        }
+                    } else {
+                        const voiceConfig = await TelephonyService.getVoiceConfig(callRow.tenantId);
+                        if (voiceConfig.is_enabled) {
+                            await db
+                                .update(calls)
+                                .set({ handledBy: "ai", updatedAt: new Date() })
+                                .where(eq(calls.id, callRow.id));
+                            await startAiVoiceSession({
+                                callControlId: call_control_id,
+                                config: voiceConfig,
+                                callId: callRow.id,
+                                tenantId: callRow.tenantId,
+                            }).catch(() => {});
+                        }
+                    }
+                }
+            }
+
+            return NextResponse.json({ success: true });
+        }
+
+        if (event_type === "call.gather.ended" || event_type === "call.dtmf.received") {
+            const { call_control_id, digits, digit, client_state } = payload;
+            const pressed = String(digits || digit || "");
+            const state = decodeClientState<{ tenant_id?: string; call_id?: string; ivr_route_id?: string }>(client_state);
+
+            if (call_control_id && state?.ivr_route_id && state?.call_id && state?.tenant_id) {
+                const [ivr] = await db
+                    .select()
+                    .from(ivrRoutes)
+                    .where(and(eq(ivrRoutes.id, state.ivr_route_id), eq(ivrRoutes.tenantId, state.tenant_id)))
+                    .limit(1);
+                if (ivr) {
+                    const resolution = resolveDtmfOption(toIvrConfig(ivr), pressed);
+                    await executeIvrResolution({
+                        resolution,
+                        callControlId: call_control_id,
+                        callId: state.call_id,
+                        tenantId: state.tenant_id,
+                    });
+                }
+            }
+
+            return NextResponse.json({ success: true });
+        }
+
+        if (event_type === "call.machine.greeting.ended" || event_type === "call.machine.detection.ended") {
+            const { call_control_id, result, client_state } = payload;
+            const state = decodeClientState<{ tenant_id?: string; voicemail_drop_id?: string }>(client_state);
+            const isMachine = result === "machine" || event_type === "call.machine.greeting.ended";
+
+            if (isMachine && call_control_id && state?.voicemail_drop_id && state?.tenant_id) {
+                const [drop] = await db
+                    .select()
+                    .from(voicemailDrops)
+                    .where(and(eq(voicemailDrops.id, state.voicemail_drop_id), eq(voicemailDrops.tenantId, state.tenant_id)))
+                    .limit(1);
+                if (drop) {
+                    await dropVoicemailOnCall(call_control_id, {
+                        audioUrl: drop.audioUrl,
+                        scriptText: drop.scriptText,
+                        voice: drop.voice,
+                    }).catch(() => {});
+                    await db
+                        .update(calls)
+                        .set({ status: "voicemail", disposition: "left_voicemail", updatedAt: new Date() })
+                        .where(eq(calls.callControlId, call_control_id));
+                }
+            }
+
+            return NextResponse.json({ success: true });
+        }
+
+        if (event_type === "call.recording.saved") {
+            const { call_control_id, recording_id, recording_urls } = payload;
+            const url = recording_urls?.mp3 || recording_urls?.wav || null;
+            if (call_control_id && (url || recording_id)) {
+                await db
+                    .update(calls)
+                    .set({
+                        ...(recording_id ? { recordingId: recording_id } : {}),
+                        ...(url ? { recordingUrl: url } : {}),
+                        updatedAt: new Date(),
+                    })
+                    .where(eq(calls.callControlId, call_control_id));
+            }
+            return NextResponse.json({ success: true });
+        }
+
+        if (event_type === "call.transcription") {
+            const { call_control_id, transcription_data } = payload;
+            const transcriptText = transcription_data?.transcript?.trim();
+            const isFinal = transcription_data?.is_final !== false;
+
+            if (call_control_id && transcriptText && isFinal) {
+                const [callRow] = await db
+                    .select({ id: calls.id, tenantId: calls.tenantId })
+                    .from(calls)
+                    .where(eq(calls.callControlId, call_control_id))
+                    .limit(1);
+                if (callRow) {
+                    await TelephonyService.appendTranscriptSegment(callRow.id, callRow.tenantId, {
+                        speaker: transcription_data?.track === "outbound" ? "agent" : "caller",
+                        text: transcriptText,
+                        timestamp: new Date().toISOString(),
+                        confidence: typeof transcription_data?.confidence === "number" ? transcription_data.confidence : undefined,
+                    });
+                }
+            }
+            return NextResponse.json({ success: true });
+        }
+
         if (event_type === "call.hangup") {
-            const { to, from, hangup_cause, direction } = payload;
+            const { to, from, hangup_cause, direction, call_control_id, start_time, end_time } = payload;
+            const lookupPhone = direction === "incoming" ? to : from;
+            const tenant = await findTenantByPhone(lookupPhone);
+
+            const durationSeconds =
+                start_time && end_time
+                    ? Math.max(0, Math.round((new Date(end_time).getTime() - new Date(start_time).getTime()) / 1000))
+                    : 0;
+
+            const isAnswered = hangup_cause === "normal_clearing";
+            const finalStatus = isAnswered ? "completed" : direction === "incoming" ? "missed" : "no_answer";
+
+            let callRow: typeof calls.$inferSelect | undefined;
+            if (call_control_id) {
+                const [updated] = await db
+                    .update(calls)
+                    .set({
+                        status: finalStatus,
+                        hangupCause: hangup_cause || null,
+                        durationSeconds,
+                        endedAt: new Date(),
+                        updatedAt: new Date(),
+                    })
+                    .where(eq(calls.callControlId, call_control_id))
+                    .returning();
+                callRow = updated;
+            }
+
+            if (!callRow && tenant) {
+                const [inserted] = await db
+                    .insert(calls)
+                    .values({
+                        tenantId: tenant.id,
+                        direction: direction === "incoming" ? "inbound" : "outbound",
+                        fromNumber: from || "unknown",
+                        toNumber: to || "unknown",
+                        status: finalStatus,
+                        hangupCause: hangup_cause || null,
+                        durationSeconds,
+                        callControlId: call_control_id || null,
+                        endedAt: new Date(),
+                    })
+                    .returning();
+                callRow = inserted;
+            }
+
+            if (tenant) {
+                await db.insert(usageLogs).values({
+                    tenantId: tenant.id,
+                    resourceType: "call",
+                    quantity: 1,
+                    metadata: { direction, duration_seconds: durationSeconds, status: finalStatus },
+                });
+            }
+
+            if (callRow && isAnswered) {
+                try {
+                    await inngest.send({
+                        name: "call.completed",
+                        data: {
+                            call_id: callRow.id,
+                            call_control_id,
+                            from_number: from,
+                            to_number: to,
+                            tenant_id: callRow.tenantId,
+                            direction,
+                            duration_seconds: durationSeconds,
+                            contact_id: callRow.contactId || undefined,
+                        },
+                    });
+                } catch (err) {
+                    console.warn("Inngest call.completed error:", err);
+                }
+                return NextResponse.json({ success: true, status: "completed" });
+            }
 
             if (direction !== "incoming") {
-                return NextResponse.json({ message: "Ignored outgoing call" });
+                return NextResponse.json({ message: "Logged outgoing unanswered call" });
             }
-
-            if (hangup_cause === "normal_clearing") {
-                return NextResponse.json({ message: "Call was answered (normal_clearing)" });
-            }
-
-            const [tenant] = await db
-                .select({ id: tenants.id, name: tenants.name })
-                .from(tenants)
-                .where(
-                    or(
-                        eq(tenants.phoneNumber, to),
-                        eq(tenants.phoneNumber, to?.replace("+1", ""))
-                    )
-                )
-                .limit(1);
 
             if (!tenant) {
                 console.error(`No tenant found for number ${to}`);
