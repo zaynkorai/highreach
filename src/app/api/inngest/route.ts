@@ -10,6 +10,7 @@ import { pushToExternalCalendar } from "@/inngest/functions/calendar-sync";
 import { syncExternalEvents } from "@/inngest/functions/calendar-pull";
 import { syncAllGoogleReviews } from "@/inngest/functions/reputation-sync";
 import { contactBirthdayDispatch } from "@/inngest/functions/contact-birthdays";
+import { voiceCallPostProcess } from "@/inngest/functions/voice-post-process";
 import { processEvent, executeWorkflow } from "@/lib/inngest/functions";
 
 export const { GET, POST, PUT } = serve({
@@ -24,6 +25,7 @@ export const { GET, POST, PUT } = serve({
         syncExternalEvents,
         syncAllGoogleReviews,
         contactBirthdayDispatch,
+        voiceCallPostProcess,
         processEvent,
         executeWorkflow,
     ],

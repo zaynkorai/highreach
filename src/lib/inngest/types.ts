@@ -110,6 +110,20 @@ type CallMissed = {
     };
 };
 
+type CallCompleted = {
+    data: {
+        call_id: string;
+        call_control_id?: string;
+        from_number?: string;
+        to_number?: string;
+        tenant_id: string;
+        direction?: string;
+        duration_seconds?: number;
+        contact_id?: string;
+        [key: string]: any;
+    };
+};
+
 type AppointmentBooked = {
     data: {
         appointment_id: string;
@@ -142,6 +156,7 @@ export const schemas = new EventSchemas().fromRecord<{
     "opportunity.stage_changed": OpportunityStageChanged;
     "opportunity.status_changed": OpportunityStatusChanged;
     "call.missed": CallMissed;
+    "call.completed": CallCompleted;
     "appointment.booked": AppointmentBooked;
     "workflow.execute": WorkflowExecute;
     "test/hello.world": { data: any };

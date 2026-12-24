@@ -1,9 +1,10 @@
 import { telnyx, sendTelnyxSms } from "@/lib/telnyx";
 import { isChannelBlocked } from "@/lib/crm/contact-utils";
+import { evaluateOutboundCompliance } from "@/lib/telephony/tcpa";
 import { formatTemplate } from "../utils/helpers";
 import { WorkflowNode } from "../types";
 import { db } from "@/lib/db";
-import { tenants, contacts, contactActivities, usageLogs } from "@/lib/db/schema";
+import { tenants, contacts, contactActivities, usageLogs, telephonyCompliance } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 
 export async function handleSendSms(
@@ -40,6 +41,30 @@ export async function handleSendSms(
 
     if (!to) {
         throw new Error("No phone number found for SMS destination");
+    }
+
+    // Enforce TCPA quiet hours for automated outbound SMS
+    const [compliance] = await db
+        .select()
+        .from(telephonyCompliance)
+        .where(eq(telephonyCompliance.tenantId, tenantId))
+        .limit(1);
+    if (compliance) {
+        const check = evaluateOutboundCompliance({
+            channel: "sms",
+            config: {
+                tcpaQuietHoursEnabled: compliance.tcpaQuietHoursEnabled,
+                quietHoursStart: compliance.quietHoursStart,
+                quietHoursEnd: compliance.quietHoursEnd,
+                defaultTimezone: compliance.defaultTimezone,
+                enforceOnSms: compliance.enforceOnSms,
+                enforceOnCalls: compliance.enforceOnCalls,
+            },
+        });
+        if (!check.allowed) {
+            console.log(`[SMS Skipped] ${check.reason}`);
+            return;
+        }
     }
 
     const [tenant] = await db

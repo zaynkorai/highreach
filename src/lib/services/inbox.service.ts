@@ -1,8 +1,9 @@
-import { db, conversations, messages, contacts, tenants } from "@/lib/db";
+import { db, conversations, messages, contacts, tenants, telephonyCompliance } from "@/lib/db";
 import { eq, and, desc, asc, inArray } from "drizzle-orm";
 import type { Conversation, Message, ChannelType } from "@/types/inbox";
 import { telnyx, sendTelnyxSms } from "@/lib/telnyx";
 import { isChannelBlocked } from "@/lib/crm/contact-utils";
+import { evaluateOutboundCompliance } from "@/lib/telephony/tcpa";
 import { resend, isResendConfigured, getResendFromEmail } from "@/lib/resend";
 
 export class InboxService {
@@ -139,6 +140,28 @@ export class InboxService {
 
                 if (isChannelBlocked(convData.contact, "sms")) {
                     throw new Error("Cannot send SMS: Contact has SMS/All DND enabled");
+                }
+
+                const [compliance] = await db
+                    .select()
+                    .from(telephonyCompliance)
+                    .where(eq(telephonyCompliance.tenantId, tenantId))
+                    .limit(1);
+                if (compliance) {
+                    const tcpaCheck = evaluateOutboundCompliance({
+                        channel: "sms",
+                        config: {
+                            tcpaQuietHoursEnabled: compliance.tcpaQuietHoursEnabled,
+                            quietHoursStart: compliance.quietHoursStart,
+                            quietHoursEnd: compliance.quietHoursEnd,
+                            defaultTimezone: compliance.defaultTimezone,
+                            enforceOnSms: compliance.enforceOnSms,
+                            enforceOnCalls: compliance.enforceOnCalls,
+                        },
+                    });
+                    if (!tcpaCheck.allowed) {
+                        throw new Error(`Cannot send SMS: ${tcpaCheck.reason}`);
+                    }
                 }
 
                 if (!telnyx) {

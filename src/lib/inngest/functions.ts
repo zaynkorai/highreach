@@ -13,6 +13,8 @@ import {
     handleInternalNotification,
     handleCreateTask,
     handleWebhook,
+    handleMakeCall,
+    handleSendVoicemail,
 } from "./actions";
 import { db } from "@/lib/db";
 import { workflows, workflowVersions, workflowExecutions, contacts } from "@/lib/db/schema";
@@ -28,6 +30,7 @@ export const processEvent = inngest.createFunction(
         { event: "form.submitted" },
         { event: "appointment.booked" },
         { event: "call.missed" },
+        { event: "call.completed" },
         { event: "opportunity.created" },
         { event: "opportunity.stage_changed" },
         { event: "opportunity.status_changed" },
@@ -342,6 +345,12 @@ async function executeAction(node: WorkflowNode, triggerData: Record<string, any
             break;
         case "webhook":
             await handleWebhook(config, triggerData, tenantId);
+            break;
+        case "make_call":
+            await handleMakeCall(node, config, triggerData, tenantId);
+            break;
+        case "send_voicemail":
+            await handleSendVoicemail(node, config, triggerData, tenantId);
             break;
         default:
             console.warn(`Action type "${actionId}" acknowledged (simulated/no-op)`);
