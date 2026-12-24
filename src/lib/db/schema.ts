@@ -628,4 +628,180 @@ export type NewCustomFieldDefinition = typeof customFieldDefinitions.$inferInser
 export type CustomFieldValue = typeof customFieldValues.$inferSelect;
 export type NewCustomFieldValue = typeof customFieldValues.$inferInsert;
 
+// ── Telephony, Power Dialer, 10DLC/TCPA, IVR & AI Voice ───────
+export const voicemailDrops = pgTable("voicemail_drops", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    name: text("name").notNull(),
+    audioUrl: text("audio_url"),
+    scriptText: text("script_text"),
+    voice: text("voice").default("female").notNull(),
+    durationSeconds: integer("duration_seconds").default(0).notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    index("idx_voicemail_drops_tenant").on(table.tenantId),
+]);
+
+export const calls = pgTable("calls", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    direction: text("direction").notNull(), // 'inbound' | 'outbound'
+    fromNumber: text("from_number").notNull(),
+    toNumber: text("to_number").notNull(),
+    status: text("status").default("initiated").notNull(), // 'initiated' | 'ringing' | 'answered' | 'completed' | 'missed' | 'busy' | 'no_answer' | 'failed' | 'voicemail'
+    durationSeconds: integer("duration_seconds").default(0).notNull(),
+    hangupCause: text("hangup_cause"),
+    callControlId: text("call_control_id"),
+    callLegId: text("call_leg_id"),
+    callSessionId: text("call_session_id"),
+    recordingId: text("recording_id"),
+    recordingUrl: text("recording_url"),
+    recordingDurationSeconds: integer("recording_duration_seconds"),
+    voicemailDropId: uuid("voicemail_drop_id").references(() => voicemailDrops.id, { onDelete: "set null" }),
+    disposition: text("disposition"),
+    notes: text("notes"),
+    handledBy: text("handled_by").default("human").notNull(), // 'human' | 'ai' | 'ivr' | 'voicemail'
+    transcript: text("transcript"),
+    transcriptSegments: jsonb("transcript_segments").default([]).notNull(),
+    aiSummary: text("ai_summary"),
+    aiSentiment: text("ai_sentiment"), // 'positive' | 'neutral' | 'negative' | 'mixed'
+    aiMetadata: jsonb("ai_metadata").default({}).notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    index("idx_calls_tenant").on(table.tenantId),
+    index("idx_calls_tenant_created").on(table.tenantId, table.createdAt),
+    index("idx_calls_tenant_contact").on(table.tenantId, table.contactId),
+    index("idx_calls_tenant_status").on(table.tenantId, table.status),
+    index("idx_calls_control_id").on(table.callControlId),
+    index("idx_calls_session_id").on(table.callSessionId),
+]);
+
+export const dialerQueues = pgTable("dialer_queues", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    name: text("name").notNull(),
+    contactViewId: uuid("contact_view_id").references(() => contactViews.id, { onDelete: "set null" }),
+    filters: jsonb("filters").default({}).notNull(),
+    voicemailDropId: uuid("voicemail_drop_id").references(() => voicemailDrops.id, { onDelete: "set null" }),
+    status: text("status").default("idle").notNull(), // 'idle' | 'active' | 'paused' | 'completed'
+    totalItems: integer("total_items").default(0).notNull(),
+    completedItems: integer("completed_items").default(0).notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    index("idx_dialer_queues_tenant").on(table.tenantId),
+]);
+
+export const dialerQueueItems = pgTable("dialer_queue_items", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    queueId: uuid("queue_id").references(() => dialerQueues.id, { onDelete: "cascade" }).notNull(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "cascade" }).notNull(),
+    position: integer("position").default(0).notNull(),
+    status: text("status").default("pending").notNull(), // 'pending' | 'dialing' | 'completed' | 'skipped' | 'failed'
+    callId: uuid("call_id").references(() => calls.id, { onDelete: "set null" }),
+    disposition: text("disposition"),
+    notes: text("notes"),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    index("idx_dialer_queue_items_queue").on(table.queueId, table.position),
+    index("idx_dialer_queue_items_tenant").on(table.tenantId),
+]);
+
+export const telephonyCompliance = pgTable("telephony_compliance", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    brandName: text("brand_name"),
+    brandEin: text("brand_ein"),
+    brandEntityType: text("brand_entity_type").default("PRIVATE_PROFIT").notNull(),
+    brandVertical: text("brand_vertical").default("PROFESSIONAL").notNull(),
+    telnyxBrandId: text("telnyx_brand_id"),
+    brandStatus: text("brand_status").default("unregistered").notNull(), // 'unregistered' | 'pending' | 'verified' | 'vetted' | 'failed'
+    campaignUseCase: text("campaign_use_case").default("MIXED").notNull(),
+    campaignDescription: text("campaign_description"),
+    sampleMessages: jsonb("sample_messages").default([]).notNull(),
+    telnyxCampaignId: text("telnyx_campaign_id"),
+    campaignStatus: text("campaign_status").default("unregistered").notNull(), // 'unregistered' | 'pending' | 'active' | 'suspended' | 'failed'
+    tcpaQuietHoursEnabled: boolean("tcpa_quiet_hours_enabled").default(true).notNull(),
+    quietHoursStart: text("quiet_hours_start").default("21:00").notNull(),
+    quietHoursEnd: text("quiet_hours_end").default("08:00").notNull(),
+    defaultTimezone: text("default_timezone").default("America/New_York").notNull(),
+    enforceOnSms: boolean("enforce_on_sms").default(true).notNull(),
+    enforceOnCalls: boolean("enforce_on_calls").default(true).notNull(),
+    overrideNotes: text("override_notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    uniqueIndex("uniq_telephony_compliance_tenant").on(table.tenantId),
+]);
+
+export const ivrRoutes = pgTable("ivr_routes", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    name: text("name").notNull(),
+    phoneNumber: text("phone_number"),
+    greetingText: text("greeting_text").default("Thank you for calling. Please listen carefully to the following options.").notNull(),
+    greetingAudioUrl: text("greeting_audio_url"),
+    timeoutSeconds: integer("timeout_seconds").default(15).notNull(),
+    menuOptions: jsonb("menu_options").default([]).notNull(),
+    ringGroupMembers: jsonb("ring_group_members").default([]).notNull(),
+    ringStrategy: text("ring_strategy").default("simultaneous").notNull(), // 'simultaneous' | 'round_robin' | 'sequential'
+    fallbackAction: text("fallback_action").default("voicemail").notNull(), // 'voicemail' | 'forward' | 'ai_voice' | 'hangup'
+    fallbackTarget: text("fallback_target"),
+    businessHoursOnly: boolean("business_hours_only").default(false).notNull(),
+    businessHours: jsonb("business_hours").default({}).notNull(),
+    afterHoursAction: text("after_hours_action").default("voicemail").notNull(),
+    afterHoursTarget: text("after_hours_target"),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    index("idx_ivr_routes_tenant").on(table.tenantId),
+]);
+
+export const voiceReceptionistConfigs = pgTable("voice_receptionist_configs", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+    isEnabled: boolean("is_enabled").default(false).notNull(),
+    assistantName: text("assistant_name").default("Ava").notNull(),
+    greetingText: text("greeting_text").default("Hi! Thanks for calling. How can I help you today?").notNull(),
+    systemPrompt: text("system_prompt"),
+    sttProvider: text("stt_provider").default("deepgram").notNull(),
+    sttModel: text("stt_model").default("nova-2").notNull(),
+    ttsProvider: text("tts_provider").default("telnyx").notNull(),
+    ttsVoice: text("tts_voice").default("female").notNull(),
+    llmModel: text("llm_model").default("deepseek/deepseek-v4").notNull(),
+    enabledTools: jsonb("enabled_tools").default(["search_kb", "check_availability", "book_appointment", "create_task", "transfer_human"]).notNull(),
+    transferPhone: text("transfer_phone"),
+    recordCalls: boolean("record_calls").default(true).notNull(),
+    transcribeCalls: boolean("transcribe_calls").default(true).notNull(),
+    sentimentAnalysisEnabled: boolean("sentiment_analysis_enabled").default(true).notNull(),
+    bargeInEnabled: boolean("barge_in_enabled").default(true).notNull(),
+    maxCallDurationSeconds: integer("max_call_duration_seconds").default(600).notNull(),
+    fallbackToVoicemail: boolean("fallback_to_voicemail").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    uniqueIndex("uniq_voice_receptionist_tenant").on(table.tenantId),
+]);
+
+export type VoicemailDrop = typeof voicemailDrops.$inferSelect;
+export type CallRecord = typeof calls.$inferSelect;
+export type DialerQueue = typeof dialerQueues.$inferSelect;
+export type DialerQueueItem = typeof dialerQueueItems.$inferSelect;
+export type TelephonyCompliance = typeof telephonyCompliance.$inferSelect;
+export type IvrRoute = typeof ivrRoutes.$inferSelect;
+export type VoiceReceptionistConfig = typeof voiceReceptionistConfigs.$inferSelect;
+
 
